@@ -25,6 +25,21 @@ except ImportError:
     )
 
 
+def _n_actions(space):
+    """Number of discrete actions of one agent's action space.
+
+    A MultiDiscrete space is flattened into a single Discrete one, so its size
+    is the product of its components (e.g. MultiDiscrete([5, 2, 2]) -> 20).
+    """
+    if isinstance(space, gym.spaces.Discrete):
+        return int(space.n)
+    if isinstance(space, gym.spaces.MultiDiscrete) and space.nvec.ndim == 1:
+        return int(np.prod(space.nvec))
+    raise NotImplementedError(
+        f"Unsupported action space {space}: only Discrete and 1D MultiDiscrete are supported"
+    )
+
+
 class GymmaWrapper(MultiAgentEnv):
     def __init__(
         self,
@@ -48,7 +63,7 @@ class GymmaWrapper(MultiAgentEnv):
         self._obs = None
         self._info = None
 
-        self.longest_action_space = max(self._env.action_space, key=lambda x: x.n)
+        self.longest_action_space = max(self._env.action_space, key=_n_actions)
         self.longest_observation_space = max(
             self._env.observation_space, key=lambda x: x.shape
         )
@@ -83,7 +98,10 @@ class GymmaWrapper(MultiAgentEnv):
 
     def step(self, actions):
         """Returns obss, reward, terminated, truncated, info"""
-        actions = [int(a) for a in actions]
+        actions = [
+            self._decode_action(agent_id, int(action))
+            for agent_id, action in enumerate(actions)
+        ]
         obs, reward, done, truncated, self._info = self._env.step(actions)
         self._obs = self._pad_observation(obs)
 
@@ -97,6 +115,14 @@ class GymmaWrapper(MultiAgentEnv):
         if isinstance(done, Iterable):
             done = all(done)
         return self._obs, reward, done, truncated, self._info
+
+    def _decode_action(self, agent_id, action):
+        """Maps a flat action index back to the agent's original action space"""
+        space = self._env.action_space[agent_id]
+        if isinstance(space, gym.spaces.MultiDiscrete):
+            components = np.unravel_index(action, space.nvec)
+            return np.array(components, dtype=space.dtype) + getattr(space, "start", 0)
+        return action
 
     def get_obs(self):
         """Returns all agent observations in a list"""
@@ -128,14 +154,14 @@ class GymmaWrapper(MultiAgentEnv):
 
     def get_avail_agent_actions(self, agent_id):
         """Returns the available actions for agent_id"""
-        valid = flatdim(self._env.action_space[agent_id]) * [1]
-        invalid = [0] * (self.longest_action_space.n - len(valid))
+        valid = _n_actions(self._env.action_space[agent_id]) * [1]
+        invalid = [0] * (_n_actions(self.longest_action_space) - len(valid))
         return valid + invalid
 
     def get_total_actions(self):
         """Returns the total number of actions an agent could ever take"""
-        # TODO: This is only suitable for a discrete 1 dimensional action space for each agent
-        return flatdim(self.longest_action_space)
+        # MultiDiscrete action spaces are flattened into a single discrete space
+        return _n_actions(self.longest_action_space)
 
     def reset(self, seed=None, options=None):
         """Returns initial observations and info"""
