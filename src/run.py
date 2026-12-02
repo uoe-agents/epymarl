@@ -15,7 +15,7 @@ from components.transforms import OneHot
 from learners import REGISTRY as le_REGISTRY
 from runners import REGISTRY as r_REGISTRY
 from utils.general_reward_support import test_alg_config_supports_reward
-from utils.logging import Logger
+from utils.logging import Logger, safe_filename
 from utils.timehelper import time_left, time_str
 
 
@@ -43,7 +43,10 @@ def run(_run, _config, _log):
         map_name = _config["env_args"]["map_name"]
     except:
         map_name = _config["env_args"]["key"]
-    unique_token = (
+    # the token names folders (models, tensorboard logs), so it must be a valid
+    # folder name on every platform: Windows refuses the colons of an environment
+    # key and of the time
+    unique_token = safe_filename(
         f"{_config['name']}_seed{_config['seed']}_{map_name}_{datetime.datetime.now()}"
     )
 

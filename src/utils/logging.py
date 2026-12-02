@@ -2,8 +2,20 @@ from collections import defaultdict
 from hashlib import sha256
 import json
 import logging
+import re
 
 import numpy as np
+
+
+def safe_filename(name):
+    """A name that is a valid file or folder name on every platform.
+
+    Windows refuses < > : " / \\ | ? * in a name, and a name that ends in a dot
+    or a space. Environment keys ("lbforaging:Foraging-8x8-2p-3f-v3") and
+    timestamps ("10:20:30") hold colons, so each character Windows refuses is
+    replaced by an underscore.
+    """
+    return re.sub(r'[<>:"/\\|?*]', "_", str(name)).rstrip(". ") or "_"
 
 
 class Logger:
