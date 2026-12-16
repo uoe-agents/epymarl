@@ -208,7 +208,8 @@ class SequentialCustomNetwork(nn.Module):
 
     def forward(self, v, hidden_lst=None):
         # Assumes v has shape (batch_size, *input_shape)
-        hidden_lst = hidden_lst if hidden_lst is not None else self.init_hidden(batch_size=v.shape[0])
+        # Copy so updates do not mutate the caller's list (callers may keep earlier steps)
+        hidden_lst = list(hidden_lst) if hidden_lst is not None else self.init_hidden(batch_size=v.shape[0])
         for i, layer in enumerate(self.net):
             if isinstance(layer, nn.GRUCell):
                 h = hidden_lst[i][0]
