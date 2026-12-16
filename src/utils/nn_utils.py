@@ -1,3 +1,5 @@
+import warnings
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -169,6 +171,13 @@ def net_from_args(layer_list, input_shape, target_dim=None, last_layer_bias=Fals
             }
             layer, current_shape = layer_from_dict(final_layer_dict, current_shape)
             layers.append(layer)
+        elif not isinstance(layers[-1], nn.Linear):
+            warnings.warn(
+                f"The configured architecture already outputs {target_dim} features, so no "
+                f"final linear layer is appended: outputs come directly from "
+                f"{type(layers[-1]).__name__} and last_layer_bias is ignored. Add a final "
+                f"linear layer to agent_arch if this is not intended."
+            )
     
     return nn.Sequential(*layers), current_shape
 
