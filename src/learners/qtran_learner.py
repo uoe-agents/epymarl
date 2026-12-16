@@ -10,6 +10,10 @@ from modules.mixers.qtran import QTranBase
 class QLearner:
     def __init__(self, mac, scheme, logger, args):
         assert args.common_reward, "QTRAN only supports common reward setting"
+        if args.agent in ("custom", "custom_ns"):
+            raise NotImplementedError(
+                "QTRAN does not support custom agents (agent='custom'/'custom_ns') yet"
+            )
         self.args = args
         self.mac = mac
         self.logger = logger
@@ -36,6 +40,17 @@ class QLearner:
 
         self.log_stats_t = -self.args.learner_log_interval - 1
 
+    def _stack_hidden_states(self, hidden_states, batch):
+        """Stack per-timestep hidden states into (batch, time, agents, hidden).
+
+        Shared-parameter agents return (batch * n_agents, hidden), non-shared
+        agents return (batch, n_agents, hidden); reshaping each step handles both.
+        """
+        return th.stack(
+            [h.reshape(batch.batch_size, self.args.n_agents, -1) for h in hidden_states],
+            dim=1,
+        )  # btav
+
     def train(self, batch: EpisodeBatch, t_env: int, episode_num: int):
         # Get the relevant quantities
         rewards = batch["reward"][:, :-1]
@@ -54,7 +69,7 @@ class QLearner:
             mac_out.append(agent_outs)
             mac_hidden_states.append(self.mac.hidden_states)
         mac_out = th.stack(mac_out, dim=1)  # Concat over time
-        mac_hidden_states = th.stack(mac_hidden_states, dim=1)  # btav
+        mac_hidden_states = self._stack_hidden_states(mac_hidden_states, batch)
 
         # Pick the Q-Values for the actions taken by each agent
         chosen_action_qvals = th.gather(mac_out[:, :-1], dim=3, index=actions).squeeze(
@@ -72,7 +87,9 @@ class QLearner:
 
         # We don't need the first timesteps Q-Value estimate for calculating targets
         target_mac_out = th.stack(target_mac_out, dim=1)  # Concat across time
-        target_mac_hidden_states = th.stack(target_mac_hidden_states, dim=1)  # btav
+        target_mac_hidden_states = self._stack_hidden_states(
+            target_mac_hidden_states, batch
+        )
 
         # Mask out unavailable actions
         target_mac_out[avail_actions[:, :] == 0] = -9999999  # From OG deepmarl
