@@ -7,6 +7,7 @@ from components.episode_buffer import EpisodeBatch
 from components.standarize_stream import RunningMeanStd
 from modules.mixers.vdn import VDNMixer
 from modules.mixers.qmix import QMixer
+from utils.rl_utils import build_masks
 
 
 class QLearner:
@@ -52,9 +53,7 @@ class QLearner:
         # Get the relevant quantities
         rewards = batch["reward"][:, :-1]
         actions = batch["actions"][:, :-1]
-        terminated = batch["terminated"][:, :-1].float()
-        mask = batch["filled"][:, :-1].float()
-        mask[:, 1:] = mask[:, 1:] * (1 - terminated[:, :-1])
+        mask, bootstrap_mask = build_masks(batch)
         avail_actions = batch["avail_actions"]
 
         if self.args.standardise_rewards:
@@ -119,7 +118,7 @@ class QLearner:
 
         # Calculate 1-step Q-Learning targets
         targets = (
-            rewards + self.args.gamma * (1 - terminated) * target_max_qvals.detach()
+            rewards + self.args.gamma * bootstrap_mask * target_max_qvals.detach()
         )
 
         if self.args.standardise_returns:

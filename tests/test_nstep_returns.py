@@ -3,7 +3,9 @@
 With ``add_value_last_step=True``, the value of the state after the last
 timestep in the batch is used to bootstrap the returns. This bootstrap must be
 masked for episodes that ended before the last timestep of the batch, since
-their remaining timesteps are only padding.
+their remaining timesteps are only padding, and for episodes that terminated
+exactly at the last timestep, since the next state is terminal. Episodes that
+are still running or were truncated at the last timestep keep the bootstrap.
 """
 
 from pathlib import Path
@@ -22,7 +24,10 @@ from learners.ppo_learner import PPOLearner  # noqa: E402
 GAMMA = 0.99
 NSTEPS = 5
 T = 8  # number of transitions in the batch
-EP_LENS = [T, 6]  # episode 0 runs until the end of the batch, episode 1 ends early
+# episode 0 is still running (or truncated) at the end of the batch, episode 1
+# terminates early, episode 2 terminates exactly at the last timestep
+EP_LENS = [T, 6, T]
+TERMINATES = [False, True, True]
 
 
 def _make_batch():
@@ -30,11 +35,17 @@ def _make_batch():
     mask = th.zeros(len(EP_LENS), T, n_agents)
     for b, ep_len in enumerate(EP_LENS):
         mask[b, :ep_len] = 1
+    bootstrap_mask = mask.clone()
+    for b, (ep_len, terminates) in enumerate(zip(EP_LENS, TERMINATES)):
+        if terminates:
+            bootstrap_mask[b, ep_len - 1] = 0
     rewards = th.ones(len(EP_LENS), T, n_agents) * mask
     values = th.full((len(EP_LENS), T + 1, n_agents), 0.5)
-    # critic output on padded timesteps of episode 1 should never be used
+    # critic outputs that must never be used: padded timesteps of episode 1
+    # and the terminal state of episode 2
     values[1, EP_LENS[1] + 1 :] = 100.0
-    return rewards, mask, values
+    values[2, T] = 100.0
+    return rewards, mask, bootstrap_mask, values
 
 
 def _expected_return(b, t_start, rewards, values):
@@ -48,19 +59,22 @@ def _expected_return(b, t_start, rewards, values):
             ret += GAMMA**step * values[b, t, 0].item()
             break
         ret += GAMMA**step * rewards[b, t, 0].item()
-        if t == T - 1:
-            # last timestep of the batch: bootstrap from the next state
+        if t == T - 1 and not TERMINATES[b]:
+            # last timestep of the batch and the episode did not terminate:
+            # bootstrap from the next state
             ret += GAMMA ** (step + 1) * values[b, t + 1, 0].item()
     return ret
 
 
 @pytest.mark.parametrize("learner_cls", [ActorCriticLearner, PPOLearner, COMALearner])
 def test_last_step_bootstrap_is_masked(learner_cls):
-    rewards, mask, values = _make_batch()
+    rewards, mask, bootstrap_mask, values = _make_batch()
     learner = SimpleNamespace(
         args=SimpleNamespace(gamma=GAMMA, add_value_last_step=True)
     )
-    returns = learner_cls.nstep_returns(learner, rewards, mask, values, NSTEPS)
+    returns = learner_cls.nstep_returns(
+        learner, rewards, mask, bootstrap_mask, values, NSTEPS
+    )
 
     for b, ep_len in enumerate(EP_LENS):
         for t_start in range(ep_len):
