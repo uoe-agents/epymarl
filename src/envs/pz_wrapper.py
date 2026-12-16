@@ -74,7 +74,7 @@ class PettingZooWrapper(gym.Env):
 # silently dropped these envs.
 envs = (
     p
-    for p in Path(pettingzoo.__path__[0]).rglob("*.py")
+    for p in Path(pettingzoo.__path__[0]).glob("*/*.py")
     if re.search(r"_v\d+\.py$", p.name)
 )
 for e in envs:
