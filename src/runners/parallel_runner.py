@@ -182,7 +182,7 @@ class ParallelRunner:
                     env_terminated = False
                     if data["terminated"]:
                         final_env_infos.append(data["info"])
-                    if data["terminated"] and not data["info"].get(
+                    if data["env_terminated"] and not data["info"].get(
                         "episode_limit", False
                     ):
                         env_terminated = True
@@ -293,8 +293,8 @@ def env_worker(remote, env_fn):
         if cmd == "step":
             actions = data
             # Take a step in the environment
-            _, reward, terminated, truncated, env_info = env.step(actions)
-            terminated = terminated or truncated
+            _, reward, env_terminated, truncated, env_info = env.step(actions)
+            terminated = env_terminated or truncated
             # Return the observations, avail_actions and state to make the next action
             state = env.get_state()
             avail_actions = env.get_avail_actions()
@@ -308,6 +308,7 @@ def env_worker(remote, env_fn):
                     # Rest of the data for the current timestep
                     "reward": reward,
                     "terminated": terminated,
+                    "env_terminated": env_terminated,
                     "info": env_info,
                 }
             )

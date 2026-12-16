@@ -90,15 +90,20 @@ class EpisodeRunner:
                 self.batch, t_ep=self.t, t_env=self.t_env, test_mode=test_mode
             )
 
-            _, reward, terminated, truncated, env_info = self.env.step(actions[0])
-            terminated = terminated or truncated
+            _, reward, env_terminated, truncated, env_info = self.env.step(actions[0])
+            # The episode ends on termination or truncation, but only a real
+            # termination is stored as terminal. Time-limit cutoffs (Gymnasium's
+            # `truncated`, or SMAC's `episode_limit` info) are not terminal.
+            terminated = env_terminated or truncated
             if test_mode and self.args.render:
                 self.env.render()
             episode_return += reward
 
             post_transition_data = {
                 "actions": actions,
-                "terminated": [(terminated != env_info.get("episode_limit", False),)],
+                "terminated": [
+                    (env_terminated and not env_info.get("episode_limit", False),)
+                ],
             }
             if self.args.common_reward:
                 post_transition_data["reward"] = [(reward,)]
