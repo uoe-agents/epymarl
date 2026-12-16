@@ -267,41 +267,42 @@ def run_sequential(args, logger):
     logger.console_logger.info("Finished Training")
 
 
-_MAC_AUTO_RESOLVE = {
-    ("custom", "basic_mac"): "custom_basic_mac",
-    ("custom_ns", "non_shared_mac"): "custom_non_shared_mac",
-    ("custom", "maddpg_mac"): "custom_maddpg_mac",
+# MAC to use for each custom agent type, keyed by (agent, is_maddpg).
+_CUSTOM_AGENT_MACS = {
+    ("custom", False): "custom_basic_mac",
+    ("custom_ns", False): "custom_non_shared_mac",
+    ("custom", True): "custom_maddpg_mac",
+    ("custom_ns", True): "custom_maddpg_ns_mac",
 }
 
 
 def resolve_mac_for_agent(config, _log):
-    """Auto-select the appropriate MAC based on the agent type."""
-    agent = config.get("agent", "custom")
+    """Auto-select the appropriate MAC based on the agent type.
+
+    Custom agents need their own MACs (their hidden states are nested lists
+    rather than tensors), so the MAC is chosen from the agent type alone,
+    whatever MAC name the algorithm config specifies.
+    """
+    agent = config.get("agent", "rnn")
     mac = config.get("mac", "basic_mac")
-    learner = config.get("learner", "")
-
-    # MADDPG uses gumbel / target_actions MACs, not the generic non_shared_mac with
+    # MADDPG uses gumbel / target_actions MACs, not the generic MACs with
     # action_selector (which MADDPG configs omit).
-    if learner == "maddpg_learner" and mac == "non_shared_mac":
-        if agent == "custom_ns":
-            config["mac"] = "custom_maddpg_ns_mac"
-            _log.info(
-                "Auto-resolved MAC: 'non_shared_mac' -> 'custom_maddpg_ns_mac' "
-                "for MADDPG with custom_ns agent"
-            )
-        elif agent == "rnn_ns":
-            config["mac"] = "maddpg_ns_mac"
-            _log.info(
-                "Auto-resolved MAC: 'non_shared_mac' -> 'maddpg_ns_mac' "
-                "for MADDPG with rnn_ns agent"
-            )
-        return config
+    is_maddpg = config.get("learner", "") == "maddpg_learner"
 
-    new_mac = _MAC_AUTO_RESOLVE.get((agent, mac))
-    if new_mac is not None:
-        config["mac"] = new_mac
+    if agent in ("custom", "custom_ns"):
+        new_mac = _CUSTOM_AGENT_MACS[(agent, is_maddpg)]
+        if new_mac != mac:
+            config["mac"] = new_mac
+            _log.info(f"Auto-resolved MAC: '{mac}' -> '{new_mac}' for agent '{agent}'")
+    elif mac.startswith("custom_"):
+        raise ValueError(
+            f"MAC '{mac}' requires agent 'custom' or 'custom_ns', but got agent '{agent}'"
+        )
+    elif is_maddpg and agent == "rnn_ns" and mac == "non_shared_mac":
+        config["mac"] = "maddpg_ns_mac"
         _log.info(
-            f"Auto-resolved MAC: '{mac}' -> '{new_mac}' for agent '{agent}'"
+            "Auto-resolved MAC: 'non_shared_mac' -> 'maddpg_ns_mac' "
+            "for MADDPG with rnn_ns agent"
         )
     return config
 
