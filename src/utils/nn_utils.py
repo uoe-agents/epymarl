@@ -180,21 +180,21 @@ class SequentialCustomNetwork(nn.Module):
         self.input_shape = input_shape
 
     def init_hidden(self, batch_size=1):
-        # Traverse the network
-        device = next(self.net.parameters()).device
-        v = torch.rand(batch_size,*self.input_shape).to(device)
+        # Build zero hidden states from the recurrent layers' sizes. This avoids a
+        # forward pass, which would fail for BatchNorm with batch_size=1 in train
+        # mode and would update BatchNorm running statistics with dummy data.
+        param = next(self.net.parameters(), None)
+        device = param.device if param is not None else None
         hidden_lst = []
-        with torch.no_grad():
-            for layer in self.net:
-                if isinstance(layer, nn.GRUCell):
-                    v = layer(v)
-                    hidden_lst.append((torch.zeros_like(v),))
-                elif isinstance(layer, nn.LSTMCell):
-                    v, c = layer(v)
-                    hidden_lst.append((torch.zeros_like(v), torch.zeros_like(c)))
-                else:
-                    v = layer(v)
-                    hidden_lst.append(tuple())
+        for layer in self.net:
+            if isinstance(layer, nn.GRUCell):
+                h = torch.zeros(batch_size, layer.hidden_size, device=device)
+                hidden_lst.append((h,))
+            elif isinstance(layer, nn.LSTMCell):
+                h = torch.zeros(batch_size, layer.hidden_size, device=device)
+                hidden_lst.append((h, torch.zeros_like(h)))
+            else:
+                hidden_lst.append(tuple())
         return hidden_lst
 
     def forward(self, v, hidden_lst=None):
