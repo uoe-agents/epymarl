@@ -99,11 +99,15 @@ class EpisodeRunner:
                 self.env.render()
             episode_return += reward
 
+            if self.args.truncation_as_termination:
+                stored_terminated = terminated
+            else:
+                stored_terminated = env_terminated and not env_info.get(
+                    "episode_limit", False
+                )
             post_transition_data = {
                 "actions": actions,
-                "terminated": [
-                    (env_terminated and not env_info.get("episode_limit", False),)
-                ],
+                "terminated": [(stored_terminated,)],
             }
             if self.args.common_reward:
                 post_transition_data["reward"] = [(reward,)]

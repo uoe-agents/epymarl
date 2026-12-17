@@ -18,6 +18,10 @@ See our blog post here: https://agents.inf.ed.ac.uk/blog/epymarl/
 ### Fixes to the handling of episode terminations and truncations
 We fixed how the end of an episode is handled when training. These fixes change results, so runs before and after this update are not directly comparable:
 - **Time-limit truncations are no longer treated as terminations.** Previously, all algorithms stopped bootstrapping from the value of the next state when an episode hit its time limit, as if the episode had ended in a terminal state. Now only real terminations stop the bootstrap. This affects all environments that signal time limits as truncations: PettingZoo (incl. MPE), VMAS, matrix games and SMAClite, as well as LBF and RWARE when `env_args.time_limit` is below the environment's own step limit (LBF and RWARE report reaching their own step limit as a termination). For SMAC and SMACv2, time limits remain terminal unless `continuing_episode=True`.
+- **Option to treat time limits as terminal.** Set `truncation_as_termination=True` to store every episode end, including time-limit truncations, as a termination, so that algorithms do not bootstrap at the time limit. This restores the previous behaviour and is off by default. Bootstrapping through time limits is the correct choice for environments whose time limit is not part of the task, but it can change the stability of tuned configurations: for example, QMIX with the hyperparameters of [our benchmark paper](https://arxiv.org/abs/2006.07869) diverges on MPE simple_spread (which only ever truncates) unless this option is enabled. Use it to reproduce results obtained before this update, e.g.
+  ```sh
+  python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz-mpe-simple-spread-v3" truncation_as_termination=True
+  ```
 - **No bootstrapping after a termination at the last timestep of a batch.** With `add_value_last_step=True`, the actor-critic algorithms (IA2C, MAA2C, IPPO, MAPPO, COMA) bootstrapped from the terminal state of episodes that terminated exactly at the last timestep of the batch.
 
 ## Update as of *July 2024*!

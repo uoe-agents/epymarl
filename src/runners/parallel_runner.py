@@ -182,7 +182,10 @@ class ParallelRunner:
                     env_terminated = False
                     if data["terminated"]:
                         final_env_infos.append(data["info"])
-                    if data["env_terminated"] and not data["info"].get(
+                    if self.args.truncation_as_termination:
+                        # Opt-in: every episode end (incl. time limits) is terminal
+                        env_terminated = data["terminated"]
+                    elif data["env_terminated"] and not data["info"].get(
                         "episode_limit", False
                     ):
                         env_terminated = True
