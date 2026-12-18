@@ -43,3 +43,29 @@ def test_pettingzoo_render_rgb_array():
     env.reset()
     _assert_rgb_frame(env.render())
     env.close()
+
+
+def test_gymma_get_obs_agent_matches_get_obs():
+    pytest.importorskip("lbforaging")
+    env = make_gymma("lbforaging:Foraging-8x8-2p-2f-coop-v3", time_limit=50)
+    env.reset()
+    for agent_id in range(env.n_agents):
+        assert np.array_equal(env.get_obs_agent(agent_id), env.get_obs()[agent_id])
+    env.close()
+
+
+def test_smaclite_reset_returns_obs_and_info():
+    pytest.importorskip("smaclite")
+    env = env_REGISTRY["smaclite"](
+        map_name="2s3z",
+        seed=0,
+        time_limit=120,
+        common_reward=True,
+        reward_scalarisation="sum",
+    )
+    obs, info = env.reset()
+    assert isinstance(info, dict)
+    assert len(obs) == env.n_agents
+    for agent_obs, expected in zip(obs, env.get_obs()):
+        assert np.array_equal(agent_obs, expected)
+    env.close()
