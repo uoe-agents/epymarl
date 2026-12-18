@@ -13,18 +13,15 @@ EPyMARL is  an extension of [PyMARL](https://github.com/oxwhirl/pymarl), and inc
 
 See our blog post here: https://agents.inf.ed.ac.uk/blog/epymarl/
 
-## Update as of *December 2026*!
+# Major Updates
 
-### Fixes to the handling of episode terminations and truncations
-We fixed how the end of an episode is handled when training. These fixes change results, so runs before and after this update are not directly comparable:
+## December 2026: Handling of episode terminations and truncations
+We fixed how the end of an episode is handled during training ([#101](https://github.com/uoe-agents/epymarl/pull/101)). These fixes can change results, so runs before and after this update are not directly comparable. Many thanks to Nikunj Gupta ([@Nikunj-Gupta](https://github.com/Nikunj-Gupta)) for raising this topic ([#95](https://github.com/uoe-agents/epymarl/issues/95)) and contributing a fix ([#93](https://github.com/uoe-agents/epymarl/pull/93))!
 - **Time-limit truncations are no longer treated as terminations.** Previously, all algorithms stopped bootstrapping from the value of the next state when an episode hit its time limit, as if the episode had ended in a terminal state. Now only real terminations stop the bootstrap. This affects all environments that signal time limits as truncations: PettingZoo (incl. MPE), VMAS, matrix games and SMAClite, as well as LBF and RWARE when `env_args.time_limit` is below the environment's own step limit (LBF and RWARE report reaching their own step limit as a termination). For SMAC and SMACv2, time limits remain terminal unless `continuing_episode=True`.
-- **Option to treat time limits as terminal.** Set `truncation_as_termination=True` to store every episode end, including time-limit truncations, as a termination, so that algorithms do not bootstrap at the time limit. This restores the previous behaviour and is off by default. Bootstrapping through time limits is the correct choice for environments whose time limit is not part of the task, but it can change the stability of tuned configurations: for example, QMIX with the hyperparameters of [our benchmark paper](https://arxiv.org/abs/2006.07869) diverges on MPE simple_spread (which only ever truncates) unless this option is enabled. Use it to reproduce results obtained before this update, e.g.
-  ```sh
-  python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz-mpe-simple-spread-v3" truncation_as_termination=True
-  ```
-- **No bootstrapping after a termination at the last timestep of a batch.** With `add_value_last_step=True`, the actor-critic algorithms (IA2C, MAA2C, IPPO, MAPPO, COMA) bootstrapped from the terminal state of episodes that terminated exactly at the last timestep of the batch.
+- **Option to treat time limits as terminal.** Set `truncation_as_termination=True` to store every episode end, including time-limit truncations, as a termination, so that algorithms do not bootstrap at the time limit. This restores the previous behaviour, e.g. to reproduce results obtained before this update, and is off by default.
+- **Bootstrapping at the last timestep of a batch.** With `add_value_last_step=True` (the default), the actor-critic algorithms (IA2C, MAA2C, IPPO, MAPPO, COMA) bootstrap from the value of the state after the last timestep of a batch. This already existed before this update, and episodes that ended before the last timestep were already excluded from this bootstrap ([#93](https://github.com/uoe-agents/epymarl/pull/93)). The bootstrap now also follows the distinction between terminations and truncations: episodes that terminate exactly at the last timestep are no longer bootstrapped, while truncated episodes still are.
 
-## Update as of *July 2024*!
+## July 2024
 
 ### Update to Gymnasium
 It became increasingly difficult to install and rely on the deprecated OpenAI Gym version 0.21 EPyMARL previously depended on, so we moved EPyMARL to use the maintained [Gymnasium](https://gymnasium.farama.org/index.html) library and API. This move required updating of several environments that were built to work with EPyMARL's `gymma` wrapper, including [level-based foraging](https://github.com/uoe-agents/lb-foraging) and [multi-robot warehouse](https://github.com/uoe-agents/robotic-warehouse). Alongside this update to EPyMARL, we therefore also updated these environments as well as [SMAClite](https://github.com/uoe-agents/smaclite), [matrix games](https://github.com/uoe-agents/matrix-games), and wrote wrappers to maintain compatibility with [SMAC](https://github.com/oxwhirl/smac) and added integration for [SMACv2](https://github.com/oxwhirl/smacv2). We hope these changes will simplify integration of new environments and ensure that EPyMARL remains usable for a longer time.
@@ -53,7 +50,7 @@ We now support logging to W&B! To log data to W&B, you need to install the libra
 We have added a simple plotting script under `plot_results.py` to load data from sacred logs and visualise them for executed experiments. For more details, see [the documentation here](#plotting).
 
 
-## Update as of *15th July 2023*!
+## 15th July 2023: Pareto Actor-Critic
 We have released our _Pareto Actor-Critic_ algorithm, accepted in TMLR, as part of the E-PyMARL source code. 
 
 Find the paper here: https://arxiv.org/abs/2209.14344
@@ -73,6 +70,7 @@ python src/main.py --config=pac_ns --env-config=gymma with env_args.time_limit=1
 
 # Table of Contents
 - [Extended Python MARL framework - EPyMARL](#extended-python-marl-framework---epymarl)
+- [Major Updates](#major-updates)
 - [Table of Contents](#table-of-contents)
 - [Installation & Run instructions](#installation--run-instructions)
   - [Installing Dependencies](#installing-dependencies)
