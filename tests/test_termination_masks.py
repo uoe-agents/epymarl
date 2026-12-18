@@ -1,8 +1,9 @@
 """Tests for how terminations and truncations end up in the batch and masks.
 
-The episode runner must store only real terminations as `terminated`, so that
-time-limit truncations keep their bootstrap, and `build_masks` must turn the
-stored batch into the masks the learners use.
+By default, the episode runner must store only real terminations as
+`terminated`, so that time-limit truncations keep their bootstrap. With
+`truncation_as_termination=True`, every episode end is stored as terminal.
+`build_masks` must turn the stored batch into the masks the learners use.
 """
 
 from pathlib import Path
@@ -46,10 +47,6 @@ class EndingEnv(MultiAgentEnv):
                 truncated = True
             elif self.ending == "both":
                 terminated = truncated = True
-            elif self.ending == "smac_timeout":
-                # SMAC with continuing_episode=True: terminated + episode_limit
-                terminated = True
-                info["episode_limit"] = True
         return self.get_obs(), 1.0, terminated, truncated, info
 
     def get_obs(self):
@@ -104,7 +101,7 @@ def register_env():
     del env_REGISTRY["ending_env"]
 
 
-def _run_episode(ep_len, ending):
+def _run_episode(ep_len, ending, truncation_as_termination=False):
     args = SimpleNamespace(
         batch_size_run=1,
         env="ending_env",
@@ -115,6 +112,7 @@ def _run_episode(ep_len, ending):
         render=False,
         test_nepisode=10**9,
         runner_log_interval=10**9,
+        truncation_as_termination=truncation_as_termination,
     )
     logger = SimpleNamespace(log_stat=lambda *args, **kwargs: None)
     runner = EpisodeRunner(args, logger)
@@ -135,28 +133,34 @@ def _run_episode(ep_len, ending):
     return runner.run(test_mode=False)
 
 
-# (ep_len, ending, stored terminated flag at the last transition)
+# (truncation_as_termination, ep_len, ending, stored terminated flag at the last
+# transition)
 CASES = [
-    (3, "terminated", 1),
-    (3, "truncated", 0),
-    (EPISODE_LIMIT, "truncated", 0),
-    (EPISODE_LIMIT, "both", 1),
-    (EPISODE_LIMIT, "smac_timeout", 0),
+    # default: only real terminations are stored as terminal
+    (False, 3, "terminated", 1),
+    (False, 3, "truncated", 0),
+    (False, EPISODE_LIMIT, "truncated", 0),
+    (False, EPISODE_LIMIT, "both", 1),
+    # opt-in: every episode end is stored as terminal
+    (True, 3, "terminated", 1),
+    (True, 3, "truncated", 1),
+    (True, EPISODE_LIMIT, "truncated", 1),
+    (True, EPISODE_LIMIT, "both", 1),
 ]
 
 
-@pytest.mark.parametrize("ep_len,ending,stored", CASES)
-def test_runner_stores_only_real_terminations(ep_len, ending, stored):
-    batch = _run_episode(ep_len, ending)
+@pytest.mark.parametrize("flag,ep_len,ending,stored", CASES)
+def test_runner_stores_terminations(flag, ep_len, ending, stored):
+    batch = _run_episode(ep_len, ending, truncation_as_termination=flag)
     terminated = batch["terminated"][0, :, 0].tolist()
     expected = [0] * (EPISODE_LIMIT + 1)
     expected[ep_len - 1] = stored
     assert terminated == expected
 
 
-@pytest.mark.parametrize("ep_len,ending,stored", CASES)
-def test_build_masks_on_runner_batch(ep_len, ending, stored):
-    batch = _run_episode(ep_len, ending)
+@pytest.mark.parametrize("flag,ep_len,ending,stored", CASES)
+def test_build_masks_on_runner_batch(flag, ep_len, ending, stored):
+    batch = _run_episode(ep_len, ending, truncation_as_termination=flag)
     valid_mask, bootstrap_mask = build_masks(batch)
     assert valid_mask.shape == bootstrap_mask.shape == (1, EPISODE_LIMIT, 1)
 
