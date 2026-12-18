@@ -109,7 +109,7 @@ class ParallelRunner:
     def run(self, test_mode=False):
         self.reset()
 
-        all_terminated = False
+        all_done = False
         if self.args.common_reward:
             episode_returns = [0 for _ in range(self.batch_size)]
         else:
@@ -118,20 +118,18 @@ class ParallelRunner:
             ]
         episode_lengths = [0 for _ in range(self.batch_size)]
         self.mac.init_hidden(batch_size=self.batch_size)
-        terminated = [False for _ in range(self.batch_size)]
-        envs_not_terminated = [
-            b_idx for b_idx, termed in enumerate(terminated) if not termed
-        ]
-        final_env_infos = []  # may store extra stats like battle won. this is filled in ORDER OF TERMINATION
+        episode_done = [False for _ in range(self.batch_size)]
+        envs_not_done = [b_idx for b_idx, done in enumerate(episode_done) if not done]
+        final_env_infos = []  # may store extra stats like battle won. this is filled in the order episodes end
 
         while True:
             # Pass the entire batch of experiences up till now to the agents
-            # Receive the actions for each agent at this timestep in a batch for each un-terminated env
+            # Receive the actions for each agent at this timestep in a batch for each env whose episode is not done
             actions = self.mac.select_actions(
                 self.batch,
                 t_ep=self.t,
                 t_env=self.t_env,
-                bs=envs_not_terminated,
+                bs=envs_not_done,
                 test_mode=test_mode,
             )
             cpu_actions = actions.to("cpu").numpy()
@@ -139,27 +137,27 @@ class ParallelRunner:
             # Update the actions taken
             actions_chosen = {"actions": actions.unsqueeze(1)}
             self.batch.update(
-                actions_chosen, bs=envs_not_terminated, ts=self.t, mark_filled=False
+                actions_chosen, bs=envs_not_done, ts=self.t, mark_filled=False
             )
 
             # Send actions to each env
             action_idx = 0
             for idx, parent_conn in enumerate(self.parent_conns):
-                if idx in envs_not_terminated:  # We produced actions for this env
-                    if not terminated[
+                if idx in envs_not_done:  # We produced actions for this env
+                    if not episode_done[
                         idx
-                    ]:  # Only send the actions to the env if it hasn't terminated
+                    ]:  # Only send the actions to the env if its episode is not done
                         parent_conn.send(("step", cpu_actions[action_idx]))
                     action_idx += 1  # actions is not a list over every env
                     if idx == 0 and test_mode and self.args.render:
                         parent_conn.send(("render", None))
 
-            # Update envs_not_terminated
-            envs_not_terminated = [
-                b_idx for b_idx, termed in enumerate(terminated) if not termed
+            # Update envs_not_done
+            envs_not_done = [
+                b_idx for b_idx, done in enumerate(episode_done) if not done
             ]
-            all_terminated = all(terminated)
-            if all_terminated:
+            all_done = all(episode_done)
+            if all_done:
                 break
 
             # Post step data we will insert for the current timestep
@@ -167,9 +165,9 @@ class ParallelRunner:
             # Data for the next step we will insert in order to select an action
             pre_transition_data = {"state": [], "avail_actions": [], "obs": []}
 
-            # Receive data back for each unterminated env
+            # Receive data back for each env whose episode is not done
             for idx, parent_conn in enumerate(self.parent_conns):
-                if not terminated[idx]:
+                if not episode_done[idx]:
                     data = parent_conn.recv()
                     # Remaining data for this current timestep
                     post_transition_data["reward"].append((data["reward"],))
@@ -179,15 +177,19 @@ class ParallelRunner:
                     if not test_mode:
                         self.env_steps_this_run += 1
 
-                    env_terminated = False
-                    if data["terminated"]:
+                    # The episode ends on termination or truncation, but only a real
+                    # termination is stored as terminal (time-limit truncations are
+                    # not), unless truncation_as_termination is set.
+                    episode_done[idx] = data["terminated"] or data["truncated"]
+                    if episode_done[idx]:
                         final_env_infos.append(data["info"])
-                    if data["terminated"] and not data["info"].get(
-                        "episode_limit", False
-                    ):
-                        env_terminated = True
-                    terminated[idx] = data["terminated"]
-                    post_transition_data["terminated"].append((env_terminated,))
+                    post_transition_data["terminated"].append(
+                        (
+                            episode_done[idx]
+                            if self.args.truncation_as_termination
+                            else data["terminated"],
+                        )
+                    )
 
                     # Data for the next timestep needed to select an action
                     pre_transition_data["state"].append(data["state"])
@@ -197,7 +199,7 @@ class ParallelRunner:
             # Add post_transiton data into the batch
             self.batch.update(
                 post_transition_data,
-                bs=envs_not_terminated,
+                bs=envs_not_done,
                 ts=self.t,
                 mark_filled=False,
             )
@@ -207,7 +209,7 @@ class ParallelRunner:
 
             # Add the pre-transition data
             self.batch.update(
-                pre_transition_data, bs=envs_not_terminated, ts=self.t, mark_filled=True
+                pre_transition_data, bs=envs_not_done, ts=self.t, mark_filled=True
             )
 
         if not test_mode:
@@ -294,7 +296,6 @@ def env_worker(remote, env_fn):
             actions = data
             # Take a step in the environment
             _, reward, terminated, truncated, env_info = env.step(actions)
-            terminated = terminated or truncated
             # Return the observations, avail_actions and state to make the next action
             state = env.get_state()
             avail_actions = env.get_avail_actions()
@@ -308,6 +309,7 @@ def env_worker(remote, env_fn):
                     # Rest of the data for the current timestep
                     "reward": reward,
                     "terminated": terminated,
+                    "truncated": truncated,
                     "info": env_info,
                 }
             )

@@ -39,29 +39,25 @@ class PettingZooWrapper(gym.Env):
         return self._env.render(mode)
 
     def step(self, actions):
+        # Index the step results by the agents that acted in this step. On the
+        # final step of an episode, PettingZoo has already removed all agents
+        # from `self._env.agents`, but the returned dicts still hold their final
+        # observations, rewards, terminations and truncations.
+        agents = list(self._env.agents)
         dict_actions = {}
-        for agent, action in zip(self._env.agents, actions):
+        for agent, action in zip(agents, actions):
             dict_actions[agent] = action
 
         observations, rewards, dones, truncated, infos = self._env.step(dict_actions)
 
-        obs = tuple([observations[k] for k in self._env.agents])
-        rewards = [rewards[k] for k in self._env.agents]
-        done = all([dones[k] for k in self._env.agents])
-        truncated = all([truncated[k] for k in self._env.agents])
+        obs = tuple([observations[k] for k in agents])
+        rewards = [rewards[k] for k in agents]
+        done = all([dones[k] for k in agents])
+        truncated = all([truncated[k] for k in agents])
         info = {
-            f"{k}_{key}": value
-            for k in self._env.agents
-            for key, value in infos[k].items()
+            f"{k}_{key}": value for k in agents for key, value in infos[k].items()
         }
-        if done:
-            # empty obs and rewards for PZ environments on terminated episode
-            assert len(obs) == 0
-            assert len(rewards) == 0
-            obs = self.last_obs
-            rewards = [0] * len(obs)
-        else:
-            self.last_obs = obs
+        self.last_obs = obs
         return obs, rewards, done, truncated, info
 
     def close(self):

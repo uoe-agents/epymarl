@@ -8,6 +8,7 @@ from components.episode_buffer import EpisodeBatch
 from components.standarize_stream import RunningMeanStd
 from controllers.maddpg_controller import gumbel_softmax
 from modules.critics import REGISTRY as critic_registry
+from utils.rl_utils import build_masks
 
 
 class MADDPGLearner:
@@ -43,9 +44,10 @@ class MADDPGLearner:
         # Get the relevant quantities
         rewards = batch["reward"][:, :-1]
         actions = batch["actions_onehot"]
-        terminated = batch["terminated"][:, :-1].float()
-        terminated = terminated.unsqueeze(2).expand(-1, -1, self.n_agents, -1)
-        mask = 1 - terminated
+        mask, bootstrap_mask = build_masks(batch)
+        # (batch_size, episode_length, n_agents, 1)
+        mask = mask.unsqueeze(2).expand(-1, -1, self.n_agents, -1)
+        bootstrap_mask = bootstrap_mask.unsqueeze(2).expand(-1, -1, self.n_agents, -1)
         batch_size = batch.batch_size
 
         if self.args.standardise_rewards:
@@ -90,7 +92,7 @@ class MADDPGLearner:
         targets = (
             rewards.reshape(-1, 1)
             + self.args.gamma
-            * (1 - terminated.reshape(-1, 1))
+            * bootstrap_mask.reshape(-1, 1)
             * target_vals.reshape(-1, 1).detach()
         )
 
@@ -100,7 +102,7 @@ class MADDPGLearner:
 
         td_error = q_taken.view(-1, 1) - targets.detach()
         masked_td_error = td_error * mask.reshape(-1, 1)
-        loss = (masked_td_error**2).mean()
+        loss = (masked_td_error**2).sum() / mask.sum()
 
         self.critic_optimiser.zero_grad()
         loss.backward()
@@ -143,7 +145,7 @@ class MADDPGLearner:
         mask = mask.reshape(-1, 1)
 
         # Compute the actor loss
-        pg_loss = -(q * mask).mean() + self.args.reg * (pis**2).mean()
+        pg_loss = -(q * mask).sum() / mask.sum() + self.args.reg * (pis**2).mean()
 
         # Optimise agents
         self.agent_optimiser.zero_grad()

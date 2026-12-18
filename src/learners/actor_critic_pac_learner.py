@@ -8,6 +8,7 @@ from components.episode_buffer import EpisodeBatch
 from components.standarize_stream import RunningMeanStd
 from modules.critics import REGISTRY as critic_resigtry
 from modules.critics import register_pac_critics
+from utils.rl_utils import build_masks
 
 
 class PACActorCriticLearner:
@@ -44,8 +45,7 @@ class PACActorCriticLearner:
         rewards = batch["reward"][:, :-1]
         actions = batch["actions"][:, :]
         terminated = batch["terminated"][:, :-1].float()
-        mask = batch["filled"][:, :-1].float()
-        mask[:, 1:] = mask[:, 1:] * (1 - terminated[:, :-1])
+        mask, _ = build_masks(batch)
 
         mask = mask.repeat(1, 1, self.n_agents)
 
