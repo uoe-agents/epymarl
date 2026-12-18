@@ -11,7 +11,9 @@ class VMASWrapper(gym.Env):
         "render_fps": 10,
     }
 
-    def __init__(self, env_name, **kwargs):
+    def __init__(self, env_name, render_mode=None, **kwargs):
+        # The render mode belongs to VMAS' gymnasium wrapper, not the scenario
+        wrapper_kwargs = {} if render_mode is None else {"render_mode": render_mode}
         self._env = vmas.make_env(
             env_name,
             num_envs=1,
@@ -19,6 +21,7 @@ class VMASWrapper(gym.Env):
             dict_spaces=False,
             terminated_truncated=True,
             wrapper="gymnasium",
+            wrapper_kwargs=wrapper_kwargs,
             **kwargs,
         )
 
@@ -38,8 +41,10 @@ class VMASWrapper(gym.Env):
         obss, info = self._env.reset(*args, **kwargs)
         return obss, self._compress_info(info)
 
-    def render(self, mode="human"):
-        return self._env.render(mode=mode)
+    def render(self):
+        # VMAS' gymnasium wrapper renders in the mode set on construction (e.g.
+        # by adding `render_mode` to `env_args`, default "human")
+        return self._env.render()
 
     def step(self, actions):
         obss, rews, done, truncated, info = self._env.step(actions)
