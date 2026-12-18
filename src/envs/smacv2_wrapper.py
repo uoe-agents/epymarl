@@ -76,7 +76,7 @@ class SMACv2Wrapper(MultiAgentEnv):
         return obss, {}
 
     def render(self):
-        self.env.render()
+        return self.env.render()
 
     def close(self):
         self.env.close()
