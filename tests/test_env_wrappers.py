@@ -24,10 +24,22 @@ def make_gymma(key, time_limit=25, **env_args):
     )
 
 
+def _assert_rgb_frame(frame):
+    assert isinstance(frame, np.ndarray)
+    assert frame.ndim == 3 and frame.shape[2] == 3
+
+
 def test_vmas_render_rgb_array():
     pytest.importorskip("vmas")
     env = make_gymma("vmas-navigation", render_mode="rgb_array")
     env.reset()
-    frame = env._env.unwrapped.render()
-    assert isinstance(frame, np.ndarray) and frame.ndim == 3 and frame.shape[2] == 3
+    _assert_rgb_frame(env.render())
+    env.close()
+
+
+def test_pettingzoo_render_rgb_array():
+    pytest.importorskip("pettingzoo.mpe")
+    env = make_gymma("pz-mpe-simple-spread-v3", render_mode="rgb_array")
+    env.reset()
+    _assert_rgb_frame(env.render())
     env.close()

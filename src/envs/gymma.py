@@ -144,7 +144,7 @@ class GymmaWrapper(MultiAgentEnv):
         return self._obs, info
 
     def render(self):
-        self._env.render()
+        return self._env.render()
 
     def close(self):
         self._env.close()
