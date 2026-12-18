@@ -68,14 +68,14 @@ class EpisodeRunner:
     def run(self, test_mode=False):
         self.reset()
 
-        terminated = False
+        episode_done = False
         if self.args.common_reward:
             episode_return = 0
         else:
             episode_return = np.zeros(self.args.n_agents)
         self.mac.init_hidden(batch_size=self.batch_size)
 
-        while not terminated:
+        while not episode_done:
             pre_transition_data = {
                 "state": [self.env.get_state()],
                 "avail_actions": [self.env.get_avail_actions()],
@@ -90,21 +90,24 @@ class EpisodeRunner:
                 self.batch, t_ep=self.t, t_env=self.t_env, test_mode=test_mode
             )
 
-            _, reward, env_terminated, truncated, env_info = self.env.step(actions[0])
+            _, reward, terminated, truncated, env_info = self.env.step(actions[0])
             # The episode ends on termination or truncation, but only a real
             # termination is stored as terminal (time-limit truncations are not),
             # unless truncation_as_termination is set.
-            terminated = env_terminated or truncated
+            episode_done = terminated or truncated
             if test_mode and self.args.render:
                 self.env.render()
             episode_return += reward
 
-            stored_terminated = (
-                terminated if self.args.truncation_as_termination else env_terminated
-            )
             post_transition_data = {
                 "actions": actions,
-                "terminated": [(stored_terminated,)],
+                "terminated": [
+                    (
+                        episode_done
+                        if self.args.truncation_as_termination
+                        else terminated,
+                    )
+                ],
             }
             if self.args.common_reward:
                 post_transition_data["reward"] = [(reward,)]
