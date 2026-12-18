@@ -12,7 +12,12 @@ class SMACWrapper(MultiAgentEnv):
         """Returns obss, reward, terminated, truncated, info"""
         rews, terminated, info = self.env.step(actions)
         obss = self.get_obs()
-        truncated = False
+        # SMAC has no truncation flag: on reaching its time limit it returns
+        # terminated=True and, only if continuing_episode=True, also sets
+        # info["episode_limit"]=True to mark the end as a time-limit cutoff.
+        # Translate this into Gymnasium's terminated/truncated semantics.
+        truncated = info.get("episode_limit", False)
+        terminated = terminated and not truncated
         return obss, rews, terminated, truncated, info
 
     def get_obs(self):

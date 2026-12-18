@@ -92,19 +92,16 @@ class EpisodeRunner:
 
             _, reward, env_terminated, truncated, env_info = self.env.step(actions[0])
             # The episode ends on termination or truncation, but only a real
-            # termination is stored as terminal. Time-limit cutoffs (Gymnasium's
-            # `truncated`, or SMAC's `episode_limit` info) are not terminal.
+            # termination is stored as terminal (time-limit truncations are not),
+            # unless truncation_as_termination is set.
             terminated = env_terminated or truncated
             if test_mode and self.args.render:
                 self.env.render()
             episode_return += reward
 
-            if self.args.truncation_as_termination:
-                stored_terminated = terminated
-            else:
-                stored_terminated = env_terminated and not env_info.get(
-                    "episode_limit", False
-                )
+            stored_terminated = (
+                terminated if self.args.truncation_as_termination else env_terminated
+            )
             post_transition_data = {
                 "actions": actions,
                 "terminated": [(stored_terminated,)],

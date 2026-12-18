@@ -179,18 +179,17 @@ class ParallelRunner:
                     if not test_mode:
                         self.env_steps_this_run += 1
 
-                    env_terminated = False
                     if data["terminated"]:
                         final_env_infos.append(data["info"])
-                    if self.args.truncation_as_termination:
-                        # Opt-in: every episode end (incl. time limits) is terminal
-                        env_terminated = data["terminated"]
-                    elif data["env_terminated"] and not data["info"].get(
-                        "episode_limit", False
-                    ):
-                        env_terminated = True
+                    # Only real terminations are stored as terminal (time-limit
+                    # truncations are not), unless truncation_as_termination is set
+                    stored_terminated = (
+                        data["terminated"]
+                        if self.args.truncation_as_termination
+                        else data["env_terminated"]
+                    )
                     terminated[idx] = data["terminated"]
-                    post_transition_data["terminated"].append((env_terminated,))
+                    post_transition_data["terminated"].append((stored_terminated,))
 
                     # Data for the next timestep needed to select an action
                     pre_transition_data["state"].append(data["state"])
