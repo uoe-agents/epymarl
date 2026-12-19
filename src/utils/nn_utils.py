@@ -22,8 +22,8 @@ net_config = {
         },
         "required": ["out_features"],
     },
-    # batchNorm1d: num_features (inferred)
-    "batchNorm1d": {
+    # batchnorm1d: num_features (inferred)
+    "batchnorm1d": {
         "class": nn.BatchNorm1d,
         "infer_kwargs": {
             "num_features": lambda in_shape: in_shape[0],
@@ -65,7 +65,7 @@ def get_layer_output_shape(layer, layer_type, input_shape):
     """
     x = torch.empty(1, *input_shape)
     with torch.no_grad():
-        if layer_type.startswith("batchNorm"):
+        if layer_type.startswith("batchnorm"):
             output_shape = (1, *input_shape)
         elif layer_type == "flatten":
             output_shape = (1, prod(input_shape))
@@ -131,7 +131,7 @@ def layer_from_dict(layer_dict, input_shape):
 
     return layer, output_shape
 
-def net_from_args(layer_list, input_shape, target_dim=None, last_layer_bias=False):
+def net_from_args(layer_list, input_shape, target_dim=None, last_layer_bias=True):
     """
     Build a PyTorch Sequential network from a list of layer dictionaries.
     
@@ -223,11 +223,5 @@ class SequentialCustomNetwork(nn.Module):
                 v = layer(v)
         return v, hidden_lst
     
-    def get_output_shape(self):
-        with torch.no_grad():
-            v = torch.empty(1,*self.input_shape)
-            v, hidden_lst = self.forward(v)
-        return v.shape[1:]
-
     def __getitem__(self, idx):
         return self.net[idx]
