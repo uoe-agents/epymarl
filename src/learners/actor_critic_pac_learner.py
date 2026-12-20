@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import copy
+import os
 
 import torch as th
 from torch.optim import Adam
@@ -242,6 +243,7 @@ class PACActorCriticLearner:
     def save_models(self, path):
         self.mac.save_models(path)
         th.save(self.critic.state_dict(), "{}/critic.th".format(path))
+        th.save(self.state_value.state_dict(), "{}/state_value.th".format(path))
         th.save(self.agent_optimiser.state_dict(), "{}/agent_opt.th".format(path))
         th.save(self.critic_optimiser.state_dict(), "{}/critic_opt.th".format(path))
 
@@ -254,6 +256,18 @@ class PACActorCriticLearner:
         )
         # Not quite right but I don't want to save target networks
         self.target_critic.load_state_dict(self.critic.state_dict())
+        state_value_path = "{}/state_value.th".format(path)
+        if os.path.exists(state_value_path):
+            self.state_value.load_state_dict(
+                th.load(state_value_path, map_location=lambda storage, loc: storage)
+            )
+        else:
+            # Older checkpoints do not include the state-value network
+            self.logger.console_logger.warning(
+                "No state-value network found in {}, it keeps its initial parameters".format(
+                    path
+                )
+            )
         self.agent_optimiser.load_state_dict(
             th.load(
                 "{}/agent_opt.th".format(path),
