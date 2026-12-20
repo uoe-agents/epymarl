@@ -29,6 +29,13 @@ net_config = {
             "num_features": lambda in_shape: in_shape[0],
         },
     },
+    # layernorm: normalized_shape (inferred)
+    "layernorm": {
+        "class": nn.LayerNorm,
+        "infer_kwargs": {
+            "normalized_shape": lambda in_shape: int(in_shape[0]),
+        },
+    },
     # flatten: no kwargs
     "flatten": {
         "class": nn.Flatten,
@@ -219,6 +226,15 @@ class SequentialCustomNetwork(nn.Module):
                 h, c = hidden_lst[i]
                 v, c = layer(v, (h,c))
                 hidden_lst[i] = (v, c)
+            elif isinstance(layer, nn.BatchNorm1d) and layer.training and v.shape[0] == 1:
+                raise ValueError(
+                    "A `batchnorm1d` layer in `agent_arch` received a single sample, but it needs "
+                    "more than one to normalise over. This happens when each network sees one "
+                    "agent in one environment, e.g. non-shared agents (`custom_ns`) with "
+                    "`batch_size_run=1`, or when training them with `batch_size=1`. Use "
+                    "`layernorm` instead, or use more environments and a larger batch size "
+                    "(`runner=parallel`, `batch_size_run` > 1, `batch_size` > 1)."
+                )
             else:
                 v = layer(v)
         return v, hidden_lst
