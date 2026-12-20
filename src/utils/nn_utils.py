@@ -5,6 +5,46 @@ import torch.nn as nn
 import torch.nn.functional as F
 from numpy import prod
 
+
+class _SharedFlag:
+    """Boolean that a module keeps sharing with its deep copies (e.g. target networks)."""
+
+    def __init__(self):
+        self.value = False
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+class SkippableBatchNorm1d(nn.BatchNorm1d):
+    """
+    BatchNorm1d that deactivates itself, with a warning, when it receives a single sample in
+    training mode, where nn.BatchNorm1d raises an error.
+
+    Once deactivated, it returns all inputs unchanged, and so do its copies. Skipping only the
+    single samples would make agents act without normalisation but learn with it, as they act on
+    one sample and learn from larger batches.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._deactivated = _SharedFlag()
+
+    def forward(self, x):
+        if self.training and x.shape[0] == 1 and not self._deactivated.value:
+            self._deactivated.value = True
+            warnings.warn(
+                "A `batchnorm1d` layer in `agent_arch` received a single sample, but it needs "
+                "more than one to normalise over. Batch norm cannot work in the current setting, "
+                "so the layer is now deactivated and passes its inputs through unchanged. This "
+                "happens when each network sees one agent in one environment, e.g. non-shared "
+                "agents (`custom_ns`) with `batch_size_run=1`, or when training them with "
+                "`batch_size=1`. Use `layernorm` instead, or use more environments and a larger "
+                "batch size (`runner=parallel`, `batch_size_run` > 1, `batch_size` > 1)."
+            )
+        return x if self._deactivated.value else super().forward(x)
+
+
 # Any keys specified in the config layer dicts (other than "type") are passed
 # directly as keyword arguments to the underlying PyTorch layer class.
 # Some kwargs can be inferred from the current input shape using `infer_kwargs`.
@@ -24,7 +64,7 @@ net_config = {
     },
     # batchnorm1d: num_features (inferred)
     "batchnorm1d": {
-        "class": nn.BatchNorm1d,
+        "class": SkippableBatchNorm1d,
         "infer_kwargs": {
             "num_features": lambda in_shape: in_shape[0],
         },
@@ -197,7 +237,7 @@ class SequentialCustomNetwork(nn.Module):
 
     def init_hidden(self, batch_size=1):
         # Build zero hidden states from the recurrent layers' sizes. This avoids a
-        # forward pass, which would fail for BatchNorm with batch_size=1 in train
+        # forward pass, which would deactivate BatchNorm with batch_size=1 in train
         # mode and would update BatchNorm running statistics with dummy data.
         param = next(self.net.parameters(), None)
         device = param.device if param is not None else None
@@ -226,15 +266,6 @@ class SequentialCustomNetwork(nn.Module):
                 h, c = hidden_lst[i]
                 v, c = layer(v, (h,c))
                 hidden_lst[i] = (v, c)
-            elif isinstance(layer, nn.BatchNorm1d) and layer.training and v.shape[0] == 1:
-                raise ValueError(
-                    "A `batchnorm1d` layer in `agent_arch` received a single sample, but it needs "
-                    "more than one to normalise over. This happens when each network sees one "
-                    "agent in one environment, e.g. non-shared agents (`custom_ns`) with "
-                    "`batch_size_run=1`, or when training them with `batch_size=1`. Use "
-                    "`layernorm` instead, or use more environments and a larger batch size "
-                    "(`runner=parallel`, `batch_size_run` > 1, `batch_size` > 1)."
-                )
             else:
                 v = layer(v)
         return v, hidden_lst
