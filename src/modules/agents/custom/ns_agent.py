@@ -25,7 +25,7 @@ class NSAgent(nn.Module):
         """
         return [agent.init_hidden() for agent in self.agents]
 
-    def forward(self, inputs, hidden_state) -> tuple[th.Tensor, list]:
+    def forward(self, inputs, hidden_state):
         """Forward pass for non-shared agents.
 
         hidden_state: list[n_agents] where each element is the per-agent hidden
