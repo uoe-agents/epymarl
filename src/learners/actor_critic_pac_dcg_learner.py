@@ -303,7 +303,7 @@ class PACDCGLearner:
         return nstep_values
 
     def _update_targets_hard(self):
-        self.target_critic.load_state_dict(self.critic)
+        self.target_critic.load_state_dict(self.critic.state_dict())
         self.state_value_target.load_state_dict(self.state_value.state_dict())
 
     def _update_targets_soft(self, tau):
