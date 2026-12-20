@@ -51,7 +51,7 @@ class MADDPGLearner:
         batch_size = batch.batch_size
 
         if self.args.standardise_rewards:
-            self.rew_ms.update(rewards)
+            self.rew_ms.update(rewards, mask[:, :, 0, 0])
             rewards = (rewards - self.rew_ms.mean) / th.sqrt(self.rew_ms.var)
 
         if self.args.common_reward:
@@ -97,7 +97,7 @@ class MADDPGLearner:
         )
 
         if self.args.standardise_returns:
-            self.ret_ms.update(targets)
+            self.ret_ms.update(targets, mask.reshape(-1))
             targets = (targets - self.ret_ms.mean) / th.sqrt(self.ret_ms.var)
 
         td_error = q_taken.view(-1, 1) - targets.detach()

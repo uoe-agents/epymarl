@@ -57,7 +57,7 @@ class QLearner:
         avail_actions = batch["avail_actions"]
 
         if self.args.standardise_rewards:
-            self.rew_ms.update(rewards)
+            self.rew_ms.update(rewards, mask[..., 0])
             rewards = (rewards - self.rew_ms.mean) / th.sqrt(self.rew_ms.var)
 
         if self.args.common_reward:
@@ -122,7 +122,7 @@ class QLearner:
         )
 
         if self.args.standardise_returns:
-            self.ret_ms.update(targets)
+            self.ret_ms.update(targets, mask[..., 0])
             targets = (targets - self.ret_ms.mean) / th.sqrt(self.ret_ms.var)
 
         # Td-error
