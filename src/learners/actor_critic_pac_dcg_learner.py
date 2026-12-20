@@ -321,6 +321,8 @@ class PACDCGLearner:
         self.mac.cuda()
         self.critic.cuda()
         self.target_critic.cuda()
+        self.state_value.cuda()
+        self.state_value_target.cuda()
 
     def save_models(self, path):
         self.mac.save_models(path)
