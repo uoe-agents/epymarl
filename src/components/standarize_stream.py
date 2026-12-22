@@ -15,11 +15,17 @@ class RunningMeanStd(object):
         self.var = torch.ones(shape, dtype=torch.float32, device=device)
         self.count = epsilon
 
-    def update(self, arr):
+    def update(self, arr, mask=None):
+        """Select valid rows before reducing, keeping the last (feature) axis."""
+        if mask is not None:
+            arr = arr[mask.bool()]
         arr = arr.reshape(-1, arr.size(-1))
-        batch_mean = torch.mean(arr, dim=0)
-        batch_var = torch.var(arr, dim=0)
         batch_count = arr.shape[0]
+        if batch_count == 0:
+            return
+        batch_mean = torch.mean(arr, dim=0)
+        # A single valid transition has no within-batch variation.
+        batch_var = torch.var(arr, dim=0, unbiased=batch_count > 1)
         self.update_from_moments(batch_mean, batch_var, batch_count)
 
     def update_from_moments(self, batch_mean, batch_var, batch_count: int):

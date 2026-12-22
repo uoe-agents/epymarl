@@ -48,7 +48,7 @@ class COMALearner:
         avail_actions = batch["avail_actions"][:, :-1]
 
         if self.args.standardise_rewards:
-            self.rew_ms.update(rewards)
+            self.rew_ms.update(rewards, mask[..., 0])
             rewards = (rewards - self.rew_ms.mean) / th.sqrt(self.rew_ms.var)
 
         critic_mask = mask.clone()
@@ -161,7 +161,7 @@ class COMALearner:
         )
 
         if self.args.standardise_returns:
-            self.ret_ms.update(targets)
+            self.ret_ms.update(targets, mask[..., 0])
             targets = (targets - self.ret_ms.mean) / th.sqrt(self.ret_ms.var)
 
         running_log = {

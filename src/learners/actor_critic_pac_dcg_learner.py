@@ -204,11 +204,11 @@ class PACDCGLearner:
             rewards, mask_q, target_v, self.args.q_nstep
         )
         if self.args.standardise_rewards:
-            self.ret_ms.update(target_returns)
+            self.ret_ms.update(target_returns, mask[..., 0])
             target_returns = (target_returns - self.ret_ms.mean) / th.sqrt(
                 self.ret_ms.var
             )
-            self.ret_ms_v.update(target_returns_v)
+            self.ret_ms_v.update(target_returns_v, mask[..., 0])
             target_returns_v = (target_returns_v - self.ret_ms_v.mean) / th.sqrt(
                 self.ret_ms_v.var
             )
