@@ -58,7 +58,7 @@ Find the paper here: https://arxiv.org/abs/2209.14344
 Pareto-AC (Pareto-AC), is an actor-critic algorithm that utilises a simple principle of no-conflict games (and, in turn, cooperative games with identical rewards): each agent can assume the others will choose actions that will lead to a Pareto-optimal equilibrium.
 Pareto-AC works especially well in environments with multiple suboptimal equilibria (a problem is also known as relative over-generalisation). We have seen impressive results in a diverse set of multi-agent games with suboptimal equilibria, including the matrix games of the MARL benchmark, but also LBF variations with high penalties.
 
-PAC introduces additional dependencies specified in `pac_requirements.txt`. To install its dependencies, run
+PAC introduces an additional dependency (`einops`) specified in `pac_requirements.txt`. To install it, run
 ```sh
 pip install -r pac_requirements.txt
 ```
@@ -114,7 +114,7 @@ which will install the following environments:
 
 To install these environments individually, please see instructions in the respective repositories. We note that in particular SMAC and SMACv2 require a StarCraft II installation with specific map files. See their documentation for more details.
 
-Note that the [PAC algorithm](#update-as-of-15th-july-2023) introduces separate dependencies. To install these dependencies, use the provided requirements file:
+Note that the [PAC algorithm](#update-as-of-15th-july-2023) introduces a separate dependency. To install it, use the provided requirements file:
 ```sh
 pip install -r pac_requirements.txt
 ```
