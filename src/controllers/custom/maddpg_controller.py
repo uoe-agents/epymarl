@@ -1,7 +1,6 @@
 from controllers.custom.basic_controller import CustomBasicMAC
 from controllers.custom.non_shared_controller import CustomNonSharedMAC
 from controllers.maddpg_controller import gumbel_softmax, onehot_from_logits
-import torch as th
 
 
 class CustomMADDPGMAC(CustomBasicMAC):
