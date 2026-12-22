@@ -4,7 +4,7 @@ version = "2.0.0"
 description = "Extended PyMARL: multi-agent reinforcement learning algorithms in PyTorch"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 
 # Runtime dependencies are installed from requirements.txt, env_requirements.txt and
 # pac_requirements.txt (see README). Development tools: `pip install --group dev`
