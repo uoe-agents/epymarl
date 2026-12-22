@@ -58,7 +58,7 @@ Find the paper here: https://arxiv.org/abs/2209.14344
 Pareto-AC (Pareto-AC), is an actor-critic algorithm that utilises a simple principle of no-conflict games (and, in turn, cooperative games with identical rewards): each agent can assume the others will choose actions that will lead to a Pareto-optimal equilibrium.
 Pareto-AC works especially well in environments with multiple suboptimal equilibria (a problem is also known as relative over-generalisation). We have seen impressive results in a diverse set of multi-agent games with suboptimal equilibria, including the matrix games of the MARL benchmark, but also LBF variations with high penalties.
 
-PAC introduces additional dependencies specified in `pac_requirements.txt`. To install its dependencies, run
+PAC introduces an additional dependency (`einops`) specified in `pac_requirements.txt`. To install it, run
 ```sh
 pip install -r pac_requirements.txt
 ```
@@ -93,7 +93,7 @@ python src/main.py --config=pac_ns --env-config=gymma with env_args.time_limit=1
 
 ## Installing Dependencies
 
-To install the dependencies for the codebase, clone this repo and run:
+EPyMARL requires Python 3.11 or newer. To install the dependencies for the codebase, clone this repo and run:
 ```sh
 pip install -r requirements.txt
 ```
@@ -105,7 +105,8 @@ pip install -r env_requirements.txt
 which will install the following environments:
 - [Level Based Foraging](https://github.com/uoe-agents/lb-foraging)
 - [Multi-Robot Warehouse](https://github.com/uoe-agents/robotic-warehouse)
-- [PettingZoo](https://github.com/Farama-Foundation/PettingZoo) (used for the multi-agent particle environment)
+- [PettingZoo](https://github.com/Farama-Foundation/PettingZoo)
+- [MPE2](https://github.com/Farama-Foundation/MPE2) (the multi-agent particle environments, previously part of PettingZoo)
 - [VMAS](https://github.com/proroklab/VectorizedMultiAgentSimulator)
 - [Matrix games](https://github.com/uoe-agents/matrix-games)
 - [SMAC](https://github.com/oxwhirl/smac)
@@ -114,9 +115,16 @@ which will install the following environments:
 
 To install these environments individually, please see instructions in the respective repositories. We note that in particular SMAC and SMACv2 require a StarCraft II installation with specific map files. See their documentation for more details.
 
-Note that the [PAC algorithm](#update-as-of-15th-july-2023) introduces separate dependencies. To install these dependencies, use the provided requirements file:
+Note that the [PAC algorithm](#update-as-of-15th-july-2023) introduces a separate dependency. To install it, use the provided requirements file:
 ```sh
 pip install -r pac_requirements.txt
+```
+
+To run the tests and the linter, install the development tools (requires pip 25.1 or newer) and run `pytest` and `ruff check` from the root of the repository:
+```sh
+pip install --group dev
+pytest
+ruff check
 ```
 
 ## Benchmark Paper Experiments
@@ -140,7 +148,7 @@ python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=500
 
 MPE:
 ```sh
-python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz-mpe-simple-spread-v3"
+python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz:mpe2.simple_spread_v4"
 ```
 Note that for the MPE environments tag (predator-prey) and adversary, we provide pre-trained prey and adversary policies. These can be used to control the respective agents to make these tasks fully cooperative (used in the paper) by setting `env_args.pretrained_wrapper="PretrainedTag"` or `env_args.pretrained_wrapper="PretrainedAdversary"`.
 
@@ -171,10 +179,10 @@ Below, we provide the base environment and key / map name for all the environmen
   - tiny 4p: `rware:rware-tiny-4ag-v2`
   - small 4p: `rware:rware-small-4ag-v2`
 - MPE: all with `--env-config=gymma with env_args.time_limit=25 env_args.key="..."`
-  - simple speaker listener: `pz-mpe-simple-speaker-listener-v4`
-  - simple spread: `pz-mpe-simple-spread-v3`
-  - simple adversary: `pz-mpe-simple-adversary-v3` with additional `env_args.pretrained_wrapper="PretrainedAdversary"`
-  - simple tag: `pz-mpe-simple-tag-v3` with additional `env_args.pretrained_wrapper="PretrainedTag"`
+  - simple speaker listener: `pz:mpe2.simple_speaker_listener_v4`
+  - simple spread: `pz:mpe2.simple_spread_v4`
+  - simple adversary: `pz:mpe2.simple_adversary_v3` with additional `env_args.pretrained_wrapper="PretrainedAdversary"`
+  - simple tag: `pz:mpe2.simple_tag_v4` with additional `env_args.pretrained_wrapper="PretrainedTag"`
 - SMAC: all with `--env-config=sc2 with env_args.map_name="..."`
   - 2s_vs_1sc: `2s_vs_1sc`
   - 3s5z: `3s5z`
@@ -204,8 +212,12 @@ EPyMARL supports the PettingZoo and VMAS libraries for multi-agent environments 
 
 PettingZoo:
 ```sh
-python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz-mpe-simple-spread-v3"
+python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz:mpe2.simple_spread_v4"
 ```
+
+The key `pz:<module>` selects any module that provides a PettingZoo `parallel_env`, given by its import path, e.g. `pz:mpe2.simple_spread_v4`, `pz:pettingzoo.sisl.multiwalker_v9`, or an environment from another package with a PettingZoo API. Additional arguments for the environment can be passed via `env_args`, e.g. `env_args.max_cycles=50`. The previous keys of the form `pz-<lib>-<env-name>`, e.g. `pz-mpe-simple-spread-v3`, are deprecated but still work. The old MPE keys load the same environments from `mpe2`, where simple spread and simple tag are now `v4` but behave identically with their default arguments.
+
+MPE2 depends on `pygame-ce`, while SMAC and SMAClite depend on `pygame`. Both packages provide the same `pygame` module, so all environments work with whichever of them was installed last. If rendering fails after uninstalling one of them, reinstall the other one, e.g. `pip install --force-reinstall pygame-ce`.
 
 VMAS:
 ```sh

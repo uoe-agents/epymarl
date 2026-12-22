@@ -1,11 +1,12 @@
 # code adapted from https://github.com/wendelinboehmer/dcg
 import contextlib
 import itertools
+from math import factorial
+from random import randrange
 
 import numpy as np
 import torch as th
 import torch.nn as nn
-import torch_scatter
 
 from modules.agents import REGISTRY as agent_REGISTRY
 
@@ -152,7 +153,7 @@ class DCGCriticNS:
                     [(j, i + j + 1) for i in range(self.n_agents - j - 1)]
                     for j in range(self.n_agents - 1)
                 ]
-                edges = [e for l in edges for e in l]
+                edges = [e for agent_edges in edges for e in agent_edges]
             else:
                 assert False, wrong_arg
         # ... an int for the number of random edges (<= (n_agents-1)!), ...
@@ -169,9 +170,9 @@ class DCGCriticNS:
         if isinstance(arg, list):
             assert all(
                 [
-                    (isinstance(l, list) or isinstance(l, tuple))
-                    and (len(l) == 2 and all([isinstance(i, int) for i in l]))
-                    for l in arg
+                    (isinstance(edge, list) or isinstance(edge, tuple))
+                    and (len(edge) == 2 and all([isinstance(i, int) for i in edge]))
+                    for edge in arg
                 ]
             ), wrong_arg
             edges = arg
@@ -234,15 +235,8 @@ class DCGCriticNS:
                 if self.normalized:
                     messages -= messages.mean(dim=-1, keepdim=True)
                 # Create the current utilities of all agents, based on the messages
-                msg = torch_scatter.scatter_add(
-                    src=messages[0], index=self.edges_to, dim=1, dim_size=self.n_agents
-                )
-                msg += torch_scatter.scatter_add(
-                    src=messages[1],
-                    index=self.edges_from,
-                    dim=1,
-                    dim_size=self.n_agents,
-                )
+                msg = self._sum_per_agent(messages[0], self.edges_to, dim=1)
+                msg += self._sum_per_agent(messages[1], self.edges_from, dim=1)
                 utils = f_i + msg
                 # Anytime extension (Kok and Vlassis, 2006)
                 if self.anytime:
@@ -265,18 +259,18 @@ class DCGCriticNS:
         for i, edge in enumerate(edge_list):
             self.edges_from[i] = edge[0]
             self.edges_to[i] = edge[1]
-        self.edges_n_in = torch_scatter.scatter_add(
-            src=self.edges_to.new_ones(len(self.edges_to)),
-            index=self.edges_to,
-            dim=0,
-            dim_size=self.n_agents,
-        ) + torch_scatter.scatter_add(
-            src=self.edges_to.new_ones(len(self.edges_to)),
-            index=self.edges_from,
-            dim=0,
-            dim_size=self.n_agents,
-        )
+        ones = self.edges_to.new_ones(len(self.edges_to))
+        self.edges_n_in = self._sum_per_agent(
+            ones, self.edges_to, dim=0
+        ) + self._sum_per_agent(ones, self.edges_from, dim=0)
         self.edges_n_in = self.edges_n_in.float()
+
+    def _sum_per_agent(self, src, index, dim):
+        """Sums the entries of `src` along `dim` into one entry per agent, where `index`
+        gives the agent of each entry (like `torch_scatter.scatter_add` with `dim_size=n_agents`)."""
+        shape = list(src.shape)
+        shape[dim] = self.n_agents
+        return src.new_zeros(shape).index_add_(dim, index, src)
 
     def _build_agents(self, input_shape):
         """Overloads method to build a list of input-encoders for the different agents."""
@@ -341,8 +335,6 @@ class DCGCriticNS:
         return input_shape
 
     def _build_inputs(self, batch, t=None):
-        bs = batch.batch_size
-        max_t = batch.max_seq_length if t is None else 1
         ts = slice(None) if t is None else slice(t, t + 1)
         inputs = []
         # state

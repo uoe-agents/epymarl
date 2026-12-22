@@ -1,6 +1,9 @@
 lbforaging
 rware
 pettingzoo
+# the multi-agent particle environments (MPE), which pettingzoo 1.26 moved into this
+# package. 1.2 renamed simple_spread and simple_tag to v4 (requires Python 3.11+)
+mpe2>=1.2
 vmas[gymnasium]
 git+https://github.com/uoe-agents/matrix-games.git
 git+https://github.com/uoe-agents/smaclite.git

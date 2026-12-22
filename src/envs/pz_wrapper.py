@@ -1,11 +1,48 @@
-from pathlib import Path
 import importlib
-import re
+import warnings
 
 import gymnasium as gym
 from gymnasium.spaces import Tuple
 
-import pettingzoo
+# PettingZoo environments are selected with `env_args.key="pz:<module>"`, where
+# `<module>` is the import path of any module with a PettingZoo `parallel_env`,
+# e.g. "pz:mpe2.simple_spread_v4" or "pz:pettingzoo.sisl.multiwalker_v9".
+PZ_KEY_PREFIX = "pz:"
+# All PettingZoo environments are made through this one Gymnasium ID, with the
+# module passed as a keyword argument
+PZ_ENV_ID = "epymarl/PettingZoo-v0"
+
+# Packages that the legacy keys `pz-<lib>-<env-name>` refer to. The multi-agent
+# particle environments (MPE) moved from `pettingzoo.mpe` into the mpe2 package.
+_LEGACY_PACKAGES = {"mpe": "mpe2"}
+# Legacy MPE environments that mpe2 1.2 released under a new version. With their
+# default arguments, the new versions behave exactly like the old ones.
+_LEGACY_MODULES = {
+    "mpe2.simple_spread_v3": "mpe2.simple_spread_v4",
+    "mpe2.simple_tag_v3": "mpe2.simple_tag_v4",
+}
+
+
+def pettingzoo_module(key):
+    """Returns the module path of a PettingZoo environment key, or None if the key
+    does not refer to a PettingZoo environment.
+
+    Supports `pz:<module>` keys and, with a deprecation warning, the legacy
+    `pz-<lib>-<env-name>` keys (e.g. "pz-mpe-simple-spread-v3").
+    """
+    if key.startswith(PZ_KEY_PREFIX):
+        return key[len(PZ_KEY_PREFIX) :]
+    if key.startswith("pz-"):
+        lib, _, env_name = key[len("pz-") :].partition("-")
+        package = _LEGACY_PACKAGES.get(lib, f"pettingzoo.{lib}")
+        module = f"{package}.{env_name.replace('-', '_')}"
+        module = _LEGACY_MODULES.get(module, module)
+        warnings.warn(
+            f"The environment key '{key}' is deprecated, use '{PZ_KEY_PREFIX}{module}' instead",
+            FutureWarning,
+        )
+        return module
+    return None
 
 
 class PettingZooWrapper(gym.Env):
@@ -14,8 +51,14 @@ class PettingZooWrapper(gym.Env):
         "render_fps": 5,
     }
 
-    def __init__(self, lib_name, env_name, **kwargs):
-        env = importlib.import_module(f"pettingzoo.{lib_name}.{env_name}")
+    def __init__(self, module, **kwargs):
+        try:
+            env = importlib.import_module(module)
+        except ImportError as e:
+            raise ImportError(
+                f"Could not import the PettingZoo environment module '{module}': {e}. "
+                "Is the package that provides it installed (e.g. `pip install mpe2` for MPE)?"
+            ) from e
         self._env = env.parallel_env(**kwargs)
         self._env.reset()
 
@@ -66,26 +109,4 @@ class PettingZooWrapper(gym.Env):
         return self._env.close()
 
 
-# Import all files within the pettingzoo library that look like environment
-# modules (`<name>_v<version>.py`). The version may have several digits, e.g.
-# `knights_archers_zombies_v11.py`, so a single-character glob (`*_v?.py`)
-# silently dropped these envs.
-envs = (
-    p
-    for p in Path(pettingzoo.__path__[0]).glob("*/*.py")
-    if re.search(r"_v\d+\.py$", p.name)
-)
-for e in envs:
-    name = e.stem.replace("_", "-")
-    lib = e.parent.stem
-    filename = e.stem
-
-    gymkey = f"pz-{lib}-{name}"
-    gym.register(
-        gymkey,
-        entry_point="envs.pz_wrapper:PettingZooWrapper",
-        kwargs={
-            "lib_name": lib,
-            "env_name": filename,
-        },
-    )
+gym.register(PZ_ENV_ID, entry_point="envs.pz_wrapper:PettingZooWrapper")
