@@ -309,14 +309,11 @@ class DCGCriticNS:
             + [f.state_dict() for f in self.payoff_fun]
         )
 
-    def load_state_dict(self, other_mac):
-        """Overloads method to make sure the parameters of all encoders, utilities and payoffs are swapped."""
-        for i in range(len(self.agents)):
-            self.agents[i].load_state_dict(other_mac.agents[i].state_dict())
-        for i in range(len(self.utility_fun)):
-            self.utility_fun[i].load_state_dict(other_mac.utility_fun[i].state_dict())
-        for i in range(len(self.payoff_fun)):
-            self.payoff_fun[i].load_state_dict(other_mac.payoff_fun[i].state_dict())
+    def load_state_dict(self, state_dict):
+        """Loads the parameters of all encoders, utilities and payoffs, in the order of `state_dict()`."""
+        modules = self.agents + self.utility_fun + self.payoff_fun
+        for module, module_state_dict in zip(modules, state_dict):
+            module.load_state_dict(module_state_dict)
 
     @staticmethod
     def _mlp(input, hidden_dims, output):
