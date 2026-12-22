@@ -1,9 +1,4 @@
-try:
-    # until python 3.10
-    from collections import Mapping
-except:
-    # from python 3.10
-    from collections.abc import Mapping
+from collections.abc import Mapping
 from copy import deepcopy
 import os
 from os.path import dirname, abspath
@@ -16,7 +11,7 @@ from sacred.observers import FileStorageObserver
 from sacred.utils import apply_backspaces_and_linefeeds
 import torch as th
 
-from utils.logging import get_logger
+from utils.logging import get_logger, safe_filename
 from run import run
 
 SETTINGS["CAPTURE_MODE"] = (
@@ -109,7 +104,7 @@ if __name__ == "__main__":
 
     try:
         map_name = config_dict["env_args"]["map_name"]
-    except:
+    except KeyError:
         map_name = config_dict["env_args"]["key"]
 
     # now add all the config to sacred
@@ -124,7 +119,7 @@ if __name__ == "__main__":
     # Save to disk by default for sacred
     logger.info("Saving to FileStorageObserver in results/sacred.")
     file_obs_path = os.path.join(
-        results_path, f"sacred/{config_dict['name']}/{map_name}"
+        results_path, "sacred", config_dict["name"], safe_filename(map_name)
     )
 
     # ex.observers.append(MongoObserver(db_name="marlbench")) #url='172.31.5.187:27017'))

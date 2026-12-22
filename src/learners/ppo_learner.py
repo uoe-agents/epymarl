@@ -7,6 +7,7 @@ from torch.optim import Adam
 from components.episode_buffer import EpisodeBatch
 from components.standarize_stream import RunningMeanStd
 from modules.critics import REGISTRY as critic_resigtry
+from utils.rl_utils import build_masks
 
 
 class PPOLearner:
@@ -43,9 +44,7 @@ class PPOLearner:
 
         rewards = batch["reward"][:, :-1]
         actions = batch["actions"][:, :]
-        terminated = batch["terminated"][:, :-1].float()
-        mask = batch["filled"][:, :-1].float()
-        mask[:, 1:] = mask[:, 1:] * (1 - terminated[:, :-1])
+        mask, bootstrap_mask = build_masks(batch)
         actions = actions[:, :-1]
 
         if self.args.standardise_rewards:
@@ -60,6 +59,7 @@ class PPOLearner:
             rewards = rewards.expand(-1, -1, self.n_agents)
 
         mask = mask.repeat(1, 1, self.n_agents)
+        bootstrap_mask = bootstrap_mask.repeat(1, 1, self.n_agents)
 
         critic_mask = mask.clone()
 
@@ -85,7 +85,12 @@ class PPOLearner:
 
             pi = mac_out
             advantages, critic_train_stats = self.train_critic_sequential(
-                self.critic, self.target_critic, batch, rewards, critic_mask
+                self.critic,
+                self.target_critic,
+                batch,
+                rewards,
+                critic_mask,
+                bootstrap_mask,
             )
             advantages = advantages.detach()
             # Calculate policy grad with mask
@@ -159,7 +164,9 @@ class PPOLearner:
             )
             self.log_stats_t = t_env
 
-    def train_critic_sequential(self, critic, target_critic, batch, rewards, mask):
+    def train_critic_sequential(
+        self, critic, target_critic, batch, rewards, mask, bootstrap_mask
+    ):
         # Optimise critic
         with th.no_grad():
             target_vals = target_critic(batch)
@@ -169,7 +176,7 @@ class PPOLearner:
             target_vals = target_vals * th.sqrt(self.ret_ms.var) + self.ret_ms.mean
 
         target_returns = self.nstep_returns(
-            rewards, mask, target_vals, self.args.q_nstep
+            rewards, mask, bootstrap_mask, target_vals, self.args.q_nstep
         )
         if self.args.standardise_returns:
             self.ret_ms.update(target_returns)
@@ -210,7 +217,7 @@ class PPOLearner:
 
         return masked_td_error, running_log
 
-    def nstep_returns(self, rewards, mask, values, nsteps):
+    def nstep_returns(self, rewards, mask, bootstrap_mask, values, nsteps):
         nstep_values = th.zeros_like(values[:, :-1])
         for t_start in range(rewards.size(1)):
             nstep_return_t = th.zeros_like(values[:, 0])
@@ -226,7 +233,13 @@ class PPOLearner:
                     nstep_return_t += (
                         self.args.gamma ** (step) * rewards[:, t] * mask[:, t]
                     )
-                    nstep_return_t += self.args.gamma ** (step + 1) * values[:, t + 1]
+                    # only bootstrap if the episode is still running at the last
+                    # step and did not terminate there (truncations bootstrap)
+                    nstep_return_t += (
+                        self.args.gamma ** (step + 1)
+                        * values[:, t + 1]
+                        * bootstrap_mask[:, t]
+                    )
                 else:
                     nstep_return_t += (
                         self.args.gamma ** (step) * rewards[:, t] * mask[:, t]

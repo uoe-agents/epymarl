@@ -39,6 +39,11 @@ class MultiAgentEnv(object):
         raise NotImplementedError
 
     def render(self):
+        """Renders the environment in the render mode set on construction.
+
+        Following the Gymnasium API, returns the rendered frame (e.g. an RGB
+        array for render_mode="rgb_array"), or None (e.g. for "human").
+        """
         raise NotImplementedError
 
     def close(self):

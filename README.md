@@ -13,7 +13,15 @@ EPyMARL is  an extension of [PyMARL](https://github.com/oxwhirl/pymarl), and inc
 
 See our blog post here: https://agents.inf.ed.ac.uk/blog/epymarl/
 
-## Update as of *July 2024*!
+# Major Updates
+
+## December 2026: Handling of episode terminations and truncations
+We fixed how the end of an episode is handled during training ([#101](https://github.com/uoe-agents/epymarl/pull/101)). These fixes can change results, so runs before and after this update are not directly comparable. Many thanks to Nikunj Gupta ([@Nikunj-Gupta](https://github.com/Nikunj-Gupta)) for raising this topic ([#95](https://github.com/uoe-agents/epymarl/issues/95)) and contributing a fix ([#93](https://github.com/uoe-agents/epymarl/pull/93))!
+- **Time-limit truncations are no longer treated as terminations.** Previously, the value-based algorithms (IQL, VDN, QMIX, QTRAN) and MADDPG stopped bootstrapping from the value of the next state when an episode hit its time limit, as if the episode had ended in a terminal state. Now only real terminations stop the bootstrap. The actor-critic algorithms (IA2C, MAA2C, IPPO, MAPPO, COMA) already bootstrapped at time limits with `add_value_last_step=True` (the default), so for them this is unchanged. PAC does not bootstrap beyond the end of a batch, so it is not affected either. This affects all environments that signal time limits as truncations: PettingZoo (incl. MPE), VMAS, matrix games and SMAClite, as well as LBF and RWARE when `env_args.time_limit` is below the environment's own step limit (LBF and RWARE report reaching their own step limit as a termination). For SMAC and SMACv2, time limits remain terminal unless `continuing_episode=True`.
+- **Option to treat time limits as terminal.** Set `truncation_as_termination=True` to store every episode end, including time-limit truncations, as a termination, so that algorithms do not bootstrap at the time limit. This is off by default. For the value-based algorithms and MADDPG, it restores the time-limit handling from before this update, e.g. to reproduce earlier results. The actor-critic algorithms already bootstrapped at time limits, so they match their previous behaviour with the default `truncation_as_termination=False`, and setting it to `True` would change them.
+- **Bootstrapping at the last timestep of a batch.** With `add_value_last_step=True` (the default), the actor-critic algorithms (IA2C, MAA2C, IPPO, MAPPO, COMA) bootstrap from the value of the state after the last timestep of a batch. This already existed before this update, and episodes that ended before the last timestep were already excluded from this bootstrap. The bootstrap now also follows the distinction between terminations and truncations: episodes that terminate exactly at the last timestep are no longer bootstrapped, while truncated episodes still are.
+
+## July 2024
 
 ### Update to Gymnasium
 It became increasingly difficult to install and rely on the deprecated OpenAI Gym version 0.21 EPyMARL previously depended on, so we moved EPyMARL to use the maintained [Gymnasium](https://gymnasium.farama.org/index.html) library and API. This move required updating of several environments that were built to work with EPyMARL's `gymma` wrapper, including [level-based foraging](https://github.com/uoe-agents/lb-foraging) and [multi-robot warehouse](https://github.com/uoe-agents/robotic-warehouse). Alongside this update to EPyMARL, we therefore also updated these environments as well as [SMAClite](https://github.com/uoe-agents/smaclite), [matrix games](https://github.com/uoe-agents/matrix-games), and wrote wrappers to maintain compatibility with [SMAC](https://github.com/oxwhirl/smac) and added integration for [SMACv2](https://github.com/oxwhirl/smacv2). We hope these changes will simplify integration of new environments and ensure that EPyMARL remains usable for a longer time.
@@ -42,7 +50,7 @@ We now support logging to W&B! To log data to W&B, you need to install the libra
 We have added a simple plotting script under `plot_results.py` to load data from sacred logs and visualise them for executed experiments. For more details, see [the documentation here](#plotting).
 
 
-## Update as of *15th July 2023*!
+## 15th July 2023: Pareto Actor-Critic
 We have released our _Pareto Actor-Critic_ algorithm, accepted in TMLR, as part of the E-PyMARL source code. 
 
 Find the paper here: https://arxiv.org/abs/2209.14344
@@ -50,7 +58,7 @@ Find the paper here: https://arxiv.org/abs/2209.14344
 Pareto-AC (Pareto-AC), is an actor-critic algorithm that utilises a simple principle of no-conflict games (and, in turn, cooperative games with identical rewards): each agent can assume the others will choose actions that will lead to a Pareto-optimal equilibrium.
 Pareto-AC works especially well in environments with multiple suboptimal equilibria (a problem is also known as relative over-generalisation). We have seen impressive results in a diverse set of multi-agent games with suboptimal equilibria, including the matrix games of the MARL benchmark, but also LBF variations with high penalties.
 
-PAC introduces additional dependencies specified in `pac_requirements.txt`. To install its dependencies, run
+PAC introduces an additional dependency (`einops`) specified in `pac_requirements.txt`. To install it, run
 ```sh
 pip install -r pac_requirements.txt
 ```
@@ -62,6 +70,7 @@ python src/main.py --config=pac_ns --env-config=gymma with env_args.time_limit=1
 
 # Table of Contents
 - [Extended Python MARL framework - EPyMARL](#extended-python-marl-framework---epymarl)
+- [Major Updates](#major-updates)
 - [Table of Contents](#table-of-contents)
 - [Installation & Run instructions](#installation--run-instructions)
   - [Installing Dependencies](#installing-dependencies)
@@ -84,7 +93,7 @@ python src/main.py --config=pac_ns --env-config=gymma with env_args.time_limit=1
 
 ## Installing Dependencies
 
-To install the dependencies for the codebase, clone this repo and run:
+EPyMARL requires Python 3.11 or newer. To install the dependencies for the codebase, clone this repo and run:
 ```sh
 pip install -r requirements.txt
 ```
@@ -96,7 +105,8 @@ pip install -r env_requirements.txt
 which will install the following environments:
 - [Level Based Foraging](https://github.com/uoe-agents/lb-foraging)
 - [Multi-Robot Warehouse](https://github.com/uoe-agents/robotic-warehouse)
-- [PettingZoo](https://github.com/Farama-Foundation/PettingZoo) (used for the multi-agent particle environment)
+- [PettingZoo](https://github.com/Farama-Foundation/PettingZoo)
+- [MPE2](https://github.com/Farama-Foundation/MPE2) (the multi-agent particle environments, previously part of PettingZoo)
 - [VMAS](https://github.com/proroklab/VectorizedMultiAgentSimulator)
 - [Matrix games](https://github.com/uoe-agents/matrix-games)
 - [SMAC](https://github.com/oxwhirl/smac)
@@ -105,9 +115,16 @@ which will install the following environments:
 
 To install these environments individually, please see instructions in the respective repositories. We note that in particular SMAC and SMACv2 require a StarCraft II installation with specific map files. See their documentation for more details.
 
-Note that the [PAC algorithm](#update-as-of-15th-july-2023) introduces separate dependencies. To install these dependencies, use the provided requirements file:
+Note that the [PAC algorithm](#update-as-of-15th-july-2023) introduces a separate dependency. To install it, use the provided requirements file:
 ```sh
 pip install -r pac_requirements.txt
+```
+
+To run the tests and the linter, install the development tools (requires pip 25.1 or newer) and run `pytest` and `ruff check` from the root of the repository:
+```sh
+pip install --group dev
+pytest
+ruff check
 ```
 
 ## Benchmark Paper Experiments
@@ -131,7 +148,7 @@ python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=500
 
 MPE:
 ```sh
-python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz-mpe-simple-spread-v3"
+python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz:mpe2.simple_spread_v4"
 ```
 Note that for the MPE environments tag (predator-prey) and adversary, we provide pre-trained prey and adversary policies. These can be used to control the respective agents to make these tasks fully cooperative (used in the paper) by setting `env_args.pretrained_wrapper="PretrainedTag"` or `env_args.pretrained_wrapper="PretrainedAdversary"`.
 
@@ -162,10 +179,10 @@ Below, we provide the base environment and key / map name for all the environmen
   - tiny 4p: `rware:rware-tiny-4ag-v2`
   - small 4p: `rware:rware-small-4ag-v2`
 - MPE: all with `--env-config=gymma with env_args.time_limit=25 env_args.key="..."`
-  - simple speaker listener: `pz-mpe-simple-speaker-listener-v4`
-  - simple spread: `pz-mpe-simple-spread-v3`
-  - simple adversary: `pz-mpe-simple-adversary-v3` with additional `env_args.pretrained_wrapper="PretrainedAdversary"`
-  - simple tag: `pz-mpe-simple-tag-v3` with additional `env_args.pretrained_wrapper="PretrainedTag"`
+  - simple speaker listener: `pz:mpe2.simple_speaker_listener_v4`
+  - simple spread: `pz:mpe2.simple_spread_v4`
+  - simple adversary: `pz:mpe2.simple_adversary_v3` with additional `env_args.pretrained_wrapper="PretrainedAdversary"`
+  - simple tag: `pz:mpe2.simple_tag_v4` with additional `env_args.pretrained_wrapper="PretrainedTag"`
 - SMAC: all with `--env-config=sc2 with env_args.map_name="..."`
   - 2s_vs_1sc: `2s_vs_1sc`
   - 3s5z: `3s5z`
@@ -195,8 +212,12 @@ EPyMARL supports the PettingZoo and VMAS libraries for multi-agent environments 
 
 PettingZoo:
 ```sh
-python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz-mpe-simple-spread-v3"
+python src/main.py --config=qmix --env-config=gymma with env_args.time_limit=25 env_args.key="pz:mpe2.simple_spread_v4"
 ```
+
+The key `pz:<module>` selects any module that provides a PettingZoo `parallel_env`, given by its import path, e.g. `pz:mpe2.simple_spread_v4`, `pz:pettingzoo.sisl.multiwalker_v9`, or an environment from another package with a PettingZoo API. Additional arguments for the environment can be passed via `env_args`, e.g. `env_args.max_cycles=50`. The previous keys of the form `pz-<lib>-<env-name>`, e.g. `pz-mpe-simple-spread-v3`, are deprecated but still work. The old MPE keys load the same environments from `mpe2`, where simple spread and simple tag are now `v4` but behave identically with their default arguments.
+
+MPE2 depends on `pygame-ce`, while SMAC and SMAClite depend on `pygame`. Both packages provide the same `pygame` module, so all environments work with whichever of them was installed last. If rendering fails after uninstalling one of them, reinstall the other one, e.g. `pip install --force-reinstall pygame-ce`.
 
 VMAS:
 ```sh

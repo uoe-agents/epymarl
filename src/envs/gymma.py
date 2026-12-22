@@ -10,12 +10,9 @@ from .multiagentenv import MultiAgentEnv
 from .wrappers import FlattenObservation
 import envs.pretrained as pretrained  # noqa
 
-try:
-    from .pz_wrapper import PettingZooWrapper  # noqa
-except ImportError:
-    warnings.warn(
-        "PettingZoo is not installed, so these environments will not be available! To install, run `pip install pettingzoo`"
-    )
+# Registers the PettingZoo environment; PettingZoo itself is only imported when
+# a PettingZoo environment is made
+from .pz_wrapper import PZ_ENV_ID, pettingzoo_module
 
 try:
     from .vmas_wrapper import VMASWrapper  # noqa
@@ -36,7 +33,11 @@ class GymmaWrapper(MultiAgentEnv):
         reward_scalarisation,
         **kwargs,
     ):
-        self._env = gym.make(f"{key}", **kwargs)
+        pz_module = pettingzoo_module(key)
+        if pz_module is not None:
+            self._env = gym.make(PZ_ENV_ID, module=pz_module, **kwargs)
+        else:
+            self._env = gym.make(f"{key}", **kwargs)
         self._env = TimeLimit(self._env, max_episode_steps=time_limit)
         self._env = FlattenObservation(self._env)
 
@@ -56,7 +57,7 @@ class GymmaWrapper(MultiAgentEnv):
         self._seed = seed
         try:
             self._env.unwrapped.seed(self._seed)
-        except:
+        except Exception:
             self._env.reset(seed=self._seed)
 
         self.common_reward = common_reward
@@ -104,7 +105,7 @@ class GymmaWrapper(MultiAgentEnv):
 
     def get_obs_agent(self, agent_id):
         """Returns observation for agent_id"""
-        raise self._obs[agent_id]
+        return self._obs[agent_id]
 
     def get_obs_size(self):
         """Returns the shape of the observation"""
@@ -144,7 +145,7 @@ class GymmaWrapper(MultiAgentEnv):
         return self._obs, info
 
     def render(self):
-        self._env.render()
+        return self._env.render()
 
     def close(self):
         self._env.close()

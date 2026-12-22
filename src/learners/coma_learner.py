@@ -6,6 +6,7 @@ from torch.optim import Adam
 from components.episode_buffer import EpisodeBatch
 from components.standarize_stream import RunningMeanStd
 from modules.critics import REGISTRY as critic_registry
+from utils.rl_utils import build_masks
 
 
 class COMALearner:
@@ -43,9 +44,7 @@ class COMALearner:
         max_t = batch.max_seq_length
         rewards = batch["reward"][:, :-1]
         actions = batch["actions"][:, :]
-        terminated = batch["terminated"][:, :-1].float()
-        mask = batch["filled"][:, :-1].float()
-        mask[:, 1:] = mask[:, 1:] * (1 - terminated[:, :-1])
+        mask, bootstrap_mask = build_masks(batch)
         avail_actions = batch["avail_actions"][:, :-1]
 
         if self.args.standardise_rewards:
@@ -57,7 +56,14 @@ class COMALearner:
         mask = mask.repeat(1, 1, self.n_agents).view(-1)
 
         q_vals, critic_train_stats = self._train_critic(
-            batch, rewards, terminated, actions, avail_actions, critic_mask, bs, max_t
+            batch,
+            rewards,
+            bootstrap_mask,
+            actions,
+            avail_actions,
+            critic_mask,
+            bs,
+            max_t,
         )
 
         actions = actions[:, :-1]
@@ -139,7 +145,7 @@ class COMALearner:
             self.log_stats_t = t_env
 
     def _train_critic(
-        self, batch, rewards, terminated, actions, avail_actions, mask, bs, max_t
+        self, batch, rewards, bootstrap_mask, actions, avail_actions, mask, bs, max_t
     ):
         # Optimise critic
         with th.no_grad():
@@ -150,7 +156,9 @@ class COMALearner:
         if self.args.standardise_returns:
             targets_taken = targets_taken * th.sqrt(self.ret_ms.var) + self.ret_ms.mean
 
-        targets = self.nstep_returns(rewards, mask, targets_taken, self.args.q_nstep)
+        targets = self.nstep_returns(
+            rewards, mask, bootstrap_mask, targets_taken, self.args.q_nstep
+        )
 
         if self.args.standardise_returns:
             self.ret_ms.update(targets)
@@ -190,7 +198,7 @@ class COMALearner:
 
         return q_vals, running_log
 
-    def nstep_returns(self, rewards, mask, values, nsteps):
+    def nstep_returns(self, rewards, mask, bootstrap_mask, values, nsteps):
         nstep_values = th.zeros_like(values[:, :-1])
         for t_start in range(rewards.size(1)):
             nstep_return_t = th.zeros_like(values[:, 0])
@@ -202,7 +210,13 @@ class COMALearner:
                     nstep_return_t += self.args.gamma**step * values[:, t] * mask[:, t]
                 elif t == rewards.size(1) - 1 and self.args.add_value_last_step:
                     nstep_return_t += self.args.gamma**step * rewards[:, t] * mask[:, t]
-                    nstep_return_t += self.args.gamma ** (step + 1) * values[:, t + 1]
+                    # only bootstrap if the episode is still running at the last
+                    # step and did not terminate there (truncations bootstrap)
+                    nstep_return_t += (
+                        self.args.gamma ** (step + 1)
+                        * values[:, t + 1]
+                        * bootstrap_mask[:, t]
+                    )
                 else:
                     nstep_return_t += (
                         self.args.gamma ** (step) * rewards[:, t] * mask[:, t]

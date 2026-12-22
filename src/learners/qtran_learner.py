@@ -5,6 +5,7 @@ from torch.optim import RMSprop
 
 from components.episode_buffer import EpisodeBatch
 from modules.mixers.qtran import QTranBase
+from utils.rl_utils import build_masks
 
 
 class QLearner:
@@ -55,9 +56,7 @@ class QLearner:
         # Get the relevant quantities
         rewards = batch["reward"][:, :-1]
         actions = batch["actions"][:, :-1]
-        terminated = batch["terminated"][:, :-1].float()
-        mask = batch["filled"][:, :-1].float()
-        mask[:, 1:] = mask[:, 1:] * (1 - terminated[:, :-1])
+        mask, bootstrap_mask = build_masks(batch)
         avail_actions = batch["avail_actions"]
 
         # Calculate estimated Q-Values
@@ -143,7 +142,7 @@ class QLearner:
             # Td loss targets
             td_targets = (
                 rewards.reshape(-1, 1)
-                + self.args.gamma * (1 - terminated.reshape(-1, 1)) * target_joint_qs
+                + self.args.gamma * bootstrap_mask.reshape(-1, 1) * target_joint_qs
             )
             td_error = joint_qs - td_targets.detach()
             masked_td_error = td_error * mask.reshape(-1, 1)
