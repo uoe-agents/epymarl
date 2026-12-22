@@ -1,0 +1,26 @@
+[project]
+name = "epymarl"
+version = "2.0.0"
+description = "Extended PyMARL: multi-agent reinforcement learning algorithms in PyTorch"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+
+# Runtime dependencies are installed from requirements.txt, env_requirements.txt and
+# pac_requirements.txt (see README). Development tools: `pip install --group dev`
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+# Python version is taken from `requires-python`
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# Ruff's defaults: pyflakes (F) and pycodestyle errors (E4, E7, E9)
+select = ["E4", "E7", "E9", "F"]

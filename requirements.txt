@@ -16,11 +16,12 @@ protobuf
 py
 pygame
 pyparsing
-pytest
 python-dateutil
 PyYAML==5.3.1
 requests
 sacred
+# sacred (up to at least 0.8.7) imports `pkg_resources`, which setuptools 82 removed
+setuptools<82
 seaborn
 scipy
 six
