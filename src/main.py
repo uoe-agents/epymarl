@@ -1,9 +1,4 @@
-try:
-    # until python 3.10
-    from collections import Mapping
-except:
-    # from python 3.10
-    from collections.abc import Mapping
+from collections.abc import Mapping
 from copy import deepcopy
 import os
 from os.path import dirname, abspath
@@ -109,7 +104,7 @@ if __name__ == "__main__":
 
     try:
         map_name = config_dict["env_args"]["map_name"]
-    except:
+    except KeyError:
         map_name = config_dict["env_args"]["key"]
 
     # now add all the config to sacred

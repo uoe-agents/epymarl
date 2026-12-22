@@ -41,7 +41,7 @@ def run(_run, _config, _log):
 
     try:
         map_name = _config["env_args"]["map_name"]
-    except:
+    except KeyError:
         map_name = _config["env_args"]["key"]
     # the token names folders (models, tensorboard logs), so it must be a valid
     # folder name on every platform: Windows refuses the colons of an environment
