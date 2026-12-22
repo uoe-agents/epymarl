@@ -56,7 +56,7 @@ class GymmaWrapper(MultiAgentEnv):
         self._seed = seed
         try:
             self._env.unwrapped.seed(self._seed)
-        except:
+        except Exception:
             self._env.reset(seed=self._seed)
 
         self.common_reward = common_reward

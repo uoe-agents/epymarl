@@ -53,7 +53,6 @@ class PACCriticNS(nn.Module):
         other_agents_actions = generate_other_actions(
             self.n_actions, self.n_agents, self.device
         )
-        n_other_actions = other_agents_actions.shape[0]
         other_agents_actions = repeat(
             other_agents_actions, "e f -> n s a e f", n=bs, s=max_t, a=self.n_agents
         )

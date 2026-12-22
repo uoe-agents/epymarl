@@ -1,6 +1,7 @@
 lbforaging
 rware
-pettingzoo
+# pettingzoo 1.26 moved the multi-agent particle environments (MPE) into the separate mpe2 package
+pettingzoo<1.26
 vmas[gymnasium]
 git+https://github.com/uoe-agents/matrix-games.git
 git+https://github.com/uoe-agents/smaclite.git
