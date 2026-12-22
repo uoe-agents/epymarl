@@ -93,7 +93,7 @@ python src/main.py --config=pac_ns --env-config=gymma with env_args.time_limit=1
 
 ## Installing Dependencies
 
-To install the dependencies for the codebase, clone this repo and run:
+EPyMARL requires Python 3.10 or newer. To install the dependencies for the codebase, clone this repo and run:
 ```sh
 pip install -r requirements.txt
 ```
@@ -117,6 +117,13 @@ To install these environments individually, please see instructions in the respe
 Note that the [PAC algorithm](#update-as-of-15th-july-2023) introduces a separate dependency. To install it, use the provided requirements file:
 ```sh
 pip install -r pac_requirements.txt
+```
+
+To run the tests and the linter, install the development tools (requires pip 25.1 or newer) and run `pytest` and `ruff check` from the root of the repository:
+```sh
+pip install --group dev
+pytest
+ruff check
 ```
 
 ## Benchmark Paper Experiments
