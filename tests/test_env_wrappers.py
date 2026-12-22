@@ -38,10 +38,21 @@ def test_vmas_render_rgb_array():
 
 
 def test_pettingzoo_render_rgb_array():
-    pytest.importorskip("pettingzoo.mpe")
-    env = make_gymma("pz-mpe-simple-spread-v3", render_mode="rgb_array")
+    pytest.importorskip("mpe2")
+    env = make_gymma("pz:mpe2.simple_spread_v4", render_mode="rgb_array")
     env.reset()
     _assert_rgb_frame(env.render())
+    env.close()
+
+
+def test_pettingzoo_legacy_key_makes_same_env():
+    pytest.importorskip("mpe2")
+    with pytest.warns(FutureWarning):
+        legacy = make_gymma("pz-mpe-simple-spread-v3")
+    env = make_gymma("pz:mpe2.simple_spread_v4")
+    assert legacy.n_agents == env.n_agents
+    assert np.array_equal(legacy.reset(seed=0)[0], env.reset(seed=0)[0])
+    legacy.close()
     env.close()
 
 

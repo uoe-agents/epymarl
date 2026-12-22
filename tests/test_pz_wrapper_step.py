@@ -11,25 +11,26 @@ import sys
 
 import pytest
 
-pytest.importorskip("pettingzoo")
+pytest.importorskip("mpe2")
 gym = pytest.importorskip("gymnasium")
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-import envs.pz_wrapper  # noqa: E402,F401  (registers the pz-* envs)
+from envs.pz_wrapper import PZ_ENV_ID  # noqa: E402
 
 MAX_CYCLES = 25
 
 
 def test_truncation_is_not_reported_as_termination():
-    from pettingzoo.mpe import simple_spread_v3
+    from mpe2 import simple_spread_v4
 
-    raw = simple_spread_v3.parallel_env(max_cycles=MAX_CYCLES)
+    raw = simple_spread_v4.parallel_env(max_cycles=MAX_CYCLES)
     raw.reset(seed=0)
     env = gym.make(
-        "pz-mpe-simple-spread-v3",
+        PZ_ENV_ID,
+        module="mpe2.simple_spread_v4",
         max_cycles=MAX_CYCLES,
         disable_env_checker=True,
     ).unwrapped

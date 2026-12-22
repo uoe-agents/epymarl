@@ -14,7 +14,6 @@ portpicker
 probscale
 protobuf
 py
-pygame
 pyparsing
 python-dateutil
 PyYAML==5.3.1
