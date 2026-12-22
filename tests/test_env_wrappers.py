@@ -12,11 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from envs import REGISTRY as env_REGISTRY  # noqa: E402
 
 
-def make_gymma(key, time_limit=25, **env_args):
+def make_gymma(key, time_limit=25, pretrained_wrapper=None, **env_args):
     return env_REGISTRY["gymma"](
         key=key,
         time_limit=time_limit,
-        pretrained_wrapper=None,
+        pretrained_wrapper=pretrained_wrapper,
         seed=0,
         common_reward=True,
         reward_scalarisation="sum",
@@ -53,6 +53,28 @@ def test_pettingzoo_legacy_key_makes_same_env():
     assert legacy.n_agents == env.n_agents
     assert np.array_equal(legacy.reset(seed=0)[0], env.reset(seed=0)[0])
     legacy.close()
+    env.close()
+
+
+@pytest.mark.parametrize(
+    "key,wrapper,n_agents",
+    [
+        ("pz:mpe2.simple_tag_v4", "PretrainedTag", 3),
+        ("pz:mpe2.simple_adversary_v3", "PretrainedAdversary", 2),
+    ],
+)
+def test_pretrained_wrapper_loads_and_steps(key, wrapper, n_agents):
+    # The pretrained agent's checkpoint is loaded and it is removed from the
+    # agents that EPyMARL controls
+    pytest.importorskip("mpe2")
+    env = make_gymma(key, pretrained_wrapper=wrapper)
+    assert env.n_agents == n_agents
+    obs, _ = env.reset(seed=0)
+    assert len(obs) == n_agents
+    for _ in range(3):
+        obs, reward, *_ = env.step([0] * n_agents)
+        assert len(obs) == n_agents
+        assert np.isfinite(reward)
     env.close()
 
 

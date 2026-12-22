@@ -72,7 +72,9 @@ class PretrainedTag(gym.Wrapper):
         self.prey = DDPG(14, 5, 50, 128, 0.01)
         # current file dir
         param_path = Path(__file__).parent / "prey_params.pt"
-        save_dict = torch.load(param_path)
+        # Checkpoint shipped with EPyMARL in the legacy (non-zip) format, which
+        # torch.load only reads with weights_only=False (the default since PyTorch 2.6 is True)
+        save_dict = torch.load(param_path, weights_only=False)
         self.prey.load_params(save_dict["agent_params"][-1])
         self.prey.policy.eval()
         self.last_prey_obs = None

@@ -21,7 +21,9 @@ class PretrainedAdversary(gym.Wrapper):
 
         self.adv = DDPG(8, 5, 50, 64, 0.01)
         param_path = Path(__file__).parent / "adv_params.pt"
-        save_dict = torch.load(param_path)
+        # Checkpoint shipped with EPyMARL in the legacy (non-zip) format, which
+        # torch.load only reads with weights_only=False (the default since PyTorch 2.6 is True)
+        save_dict = torch.load(param_path, weights_only=False)
         self.adv.load_params(save_dict["agent_params"][0])
         self.adv.policy.eval()
         self.last_adv_obs = None
